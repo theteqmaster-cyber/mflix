@@ -1,0 +1,5 @@
+node_modules/
+hls_cache/
+mflix.db*
+.env
+client/dist/

@@ -1,0 +1,17 @@
+[Unit]
+Description=MFlix Movie Streaming Server
+After=network.target
+
+[Service]
+Type=simple
+User=mphatic
+WorkingDirectory=/home/mphatic/Desktop/mflix
+ExecStart=/home/mphatic/.local/share/fnm/node-versions/v24.15.0/installation/bin/npm start
+Restart=on-failure
+RestartSec=5
+Environment=NODE_ENV=production
+Environment=PORT=3001
+Environment=PATH=/home/mphatic/.local/share/fnm/node-versions/v24.15.0/installation/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+[Install]
+WantedBy=multi-user.target

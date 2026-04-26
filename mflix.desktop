@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=MFlix Controller
+Comment=Manage your local MFlix streaming server
+Exec=/home/mphatic/Desktop/mflix/mflix-control.py
+Icon=/home/mphatic/Desktop/mflix/icon.png
+Terminal=false
+Categories=Multimedia;Video;
+StartupNotify=true
+Path=/home/mphatic/Desktop/mflix
