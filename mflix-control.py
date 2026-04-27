@@ -76,7 +76,7 @@ class MFlixControl:
 
     def update_status(self):
         try:
-            result = subprocess.run(['systemctl', 'is-active', 'mflix'], capture_output=True, text=True)
+            result = subprocess.run(['systemctl', '--user', 'is-active', 'mflix'], capture_output=True, text=True)
             status = result.stdout.strip()
             if status == 'active':
                 self.status_val.config(text="RUNNING", fg='#2ecc71')
@@ -92,10 +92,10 @@ class MFlixControl:
         self.root.after(2000, self.update_status)
 
     def start_service(self):
-        self.run_command(['pkexec', 'systemctl', 'start', 'mflix'])
+        self.run_command(['systemctl', '--user', 'start', 'mflix'])
 
     def stop_service(self):
-        self.run_command(['pkexec', 'systemctl', 'stop', 'mflix'])
+        self.run_command(['systemctl', '--user', 'stop', 'mflix'])
 
     def run_command(self, cmd):
         try:

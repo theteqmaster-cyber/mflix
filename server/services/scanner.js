@@ -45,36 +45,7 @@ function parseFilename(filename) {
   return { title, year };
 }
 
-/**
- * Search TMDB for a movie by title + year.
- */
-async function fetchTmdbData(title, year, apiKey) {
-  if (!apiKey) return null;
-  
-  try {
-    const query = encodeURIComponent(title);
-    const yearParam = year ? `&year=${year}` : '';
-    const url = `${TMDB_BASE}/search/movie?api_key=${apiKey}&query=${query}${yearParam}`;
-    const res = await fetch(url);
-    const data = await res.json();
-    const movie = data.results?.[0];
-    if (!movie) return null;
-
-    return {
-      title: movie.title,
-      year: movie.release_date ? parseInt(movie.release_date.split('-')[0]) : year,
-      rating: movie.vote_average,
-      overview: movie.overview,
-      poster_path: movie.poster_path ? `${TMDB_IMG}/w500${movie.poster_path}` : null,
-      backdrop_path: movie.backdrop_path ? `${TMDB_IMG}/original${movie.backdrop_path}` : null,
-      genres: movie.genre_ids?.join(',') || '',
-    };
-  } catch (err) {
-    console.warn(`⚠️  TMDB lookup failed for "${title}":`, err.message);
-    return null;
-  }
-}
-
+// TMDB fetching removed. Using strictly local metadata.
 /**
  * Main scanner — scans movies dir, enriches with TMDB, saves to SQLite.
  * Returns { added, skipped, total }
@@ -106,11 +77,6 @@ export async function scanMovies(moviesDir, tmdbApiKey = '') {
     const { title, year } = parseFilename(filePath);
     const stat = fs.statSync(filePath);
 
-    let tmdb = null;
-    if (tmdbApiKey) {
-      tmdb = await fetchTmdbData(title, year, tmdbApiKey);
-    }
-
     // Get video metadata for runtime
     let runtime = null;
     let metadata = null;
@@ -119,31 +85,29 @@ export async function scanMovies(moviesDir, tmdbApiKey = '') {
       runtime = Math.floor((metadata.duration || 0) / 60);
     } catch {}
 
-    // Extract thumbnail if no TMDB poster
-    let posterPath = tmdb?.poster_path || null;
-    if (!posterPath) {
-      const thumbFile = path.join(THUMBNAILS_DIR, `${path.basename(filePath, path.extname(filePath))}.jpg`);
-      try {
-        await extractThumbnail(filePath, thumbFile);
-        posterPath = `/thumbnails/${path.basename(thumbFile)}`;
-      } catch {}
-    }
+    // Extract local thumbnail
+    let posterPath = null;
+    const thumbFile = path.join(THUMBNAILS_DIR, `${path.basename(filePath, path.extname(filePath))}.jpg`);
+    try {
+      await extractThumbnail(filePath, thumbFile);
+      posterPath = `/thumbnails/${path.basename(thumbFile)}`;
+    } catch {}
 
     insertStmt.run({
-      title: tmdb?.title || title,
-      year: tmdb?.year || year,
-      rating: tmdb?.rating || null,
-      overview: tmdb?.overview || null,
-      poster_path: tmdb?.poster_path || posterPath,
-      backdrop_path: tmdb?.backdrop_path || null,
-      genres: tmdb?.genres || '',
+      title: title,
+      year: year,
+      rating: null,
+      overview: null,
+      poster_path: posterPath,
+      backdrop_path: null,
+      genres: '',
       runtime,
       file_path: filePath,
       file_size: stat.size,
     });
 
     added++;
-    console.log(`✅ Added: ${tmdb?.title || title} (${year || 'unknown year'})`);
+    console.log(`✅ Added locally: ${title} (${year || 'unknown year'})`);
   }
 
   console.log(`\n📊 Scan complete — ${added} added, ${skipped} skipped, ${files.length} total`);
