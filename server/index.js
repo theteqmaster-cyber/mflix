@@ -51,7 +51,11 @@ app.get('/api/info', (req, res) => {
     .filter((i) => i.family === 'IPv4' && !i.internal)
     .map((i) => i.address);
 
-  const lanIp = allIps.find(ip => ip.startsWith('10.') || ip.startsWith('192.168.')) || allIps[0] || 'localhost';
+  const lanIp = allIps.find(ip => 
+    ip.startsWith('10.') || 
+    ip.startsWith('192.168.') || 
+    ip.startsWith('172.')
+  ) || allIps[0] || 'localhost';
   
   res.json({
     port: PORT,

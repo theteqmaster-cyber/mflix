@@ -30,6 +30,34 @@ export default function Player() {
   const [volume, setVolume]           = useState(1);
   const [muted, setMuted]             = useState(false);
   const [paused, setPaused]           = useState(false);
+  const [isControlsVisible, setIsControlsVisible] = useState(true);
+  const controlsTimeoutRef = useRef(null);
+
+  const showControls = useCallback(() => {
+    setIsControlsVisible(true);
+    if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+    
+    if (!videoRef.current || videoRef.current.paused) return;
+
+    controlsTimeoutRef.current = setTimeout(() => {
+      setIsControlsVisible(false);
+    }, 3000);
+  }, []);
+
+  useEffect(() => {
+    if (paused) {
+      setIsControlsVisible(true);
+      if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+    } else {
+      showControls();
+    }
+  }, [paused, showControls]);
+
+  useEffect(() => {
+    return () => {
+      if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+    };
+  }, []);
 
   // Fetch movie info + previous progress, then start stream
   useEffect(() => {
@@ -246,8 +274,12 @@ export default function Player() {
   return (
     <div
       ref={containerRef}
-      className={`player-page ${paused ? 'player-page--paused' : ''}`}
+      className={`player-page ${paused ? 'player-page--paused' : ''} ${!isControlsVisible && !paused ? 'player-page--hide-controls' : ''}`}
       onClick={togglePlay}
+      onMouseMove={showControls}
+      onMouseLeave={() => {
+        if (!paused) setIsControlsVisible(false);
+      }}
     >
       {loading && (
         <div className="player-loading">

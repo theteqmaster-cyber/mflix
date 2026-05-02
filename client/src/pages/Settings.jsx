@@ -181,7 +181,7 @@ export default function Settings() {
             fontWeight: 'bold',
             fontSize: '1.1rem'
           }}>
-            {serverInfo?.url || 'http://loading...'}
+            {serverInfo?.url || 'http://localhost:3001'}
           </code>
         </p>
       </div>

@@ -675,6 +675,15 @@ img {
   opacity: 1;
 }
 
+.player-page--hide-controls {
+  cursor: none;
+}
+
+.player-page--hide-controls .player-controls,
+.player-page--hide-controls .player-back {
+  opacity: 0 !important;
+}
+
 .player-controls__top {
   display: flex;
   align-items: center;

@@ -65,7 +65,7 @@ class MFlixControl:
             ips = result.stdout.strip().split()
             
             # Prioritize 10.x or 192.168.x
-            lan_ip = next((ip for ip in ips if ip.startswith('10.') or ip.startsWith('192.168.')), None)
+            lan_ip = next((ip for ip in ips if ip.startswith('10.') or ip.startswith('192.168.')), None)
             
             if not lan_ip and ips:
                 lan_ip = ips[0]
@@ -76,9 +76,20 @@ class MFlixControl:
 
     def update_status(self):
         try:
+            # Check systemd service first
             result = subprocess.run(['systemctl', '--user', 'is-active', 'mflix'], capture_output=True, text=True)
             status = result.stdout.strip()
-            if status == 'active':
+            
+            # Fallback: Check if port 3001 is listening (server might be running manually)
+            port_active = False
+            try:
+                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                    s.settimeout(0.1)
+                    port_active = s.connect_ex(('127.0.0.1', 3001)) == 0
+            except:
+                pass
+
+            if status == 'active' or port_active:
                 self.status_val.config(text="RUNNING", fg='#2ecc71')
                 self.start_btn.config(state=tk.DISABLED)
                 self.stop_btn.config(state=tk.NORMAL)
