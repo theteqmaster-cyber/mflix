@@ -3,3 +3,4 @@ hls_cache/
 mflix.db*
 .env
 client/dist/
+thumbnails/
