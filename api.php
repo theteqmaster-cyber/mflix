@@ -1,5 +1,8 @@
 <?php
 require_once('/var/www/html/ci_guard.php');
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
 require_once 'db.php';
 
 header('Content-Type: application/json');
@@ -40,36 +43,56 @@ function cleanVideoTitle($filename) {
     $normalized = preg_replace('/\[[^\]]*\]/', '', $normalized);
     $normalized = preg_replace('/\([^\)]*\)/', '', $normalized);
 
-    // 3. Extract Season & Episode e.g. S03E01 or - 03 or Ep 03 or Episode 03
+    // 3. Extract Season & Episode
     if (preg_match('/S(\d+)\s*E(\d+)/i', $normalized, $mSeEp)) {
         $season = (int)$mSeEp[1];
         $episode = (int)$mSeEp[2];
         $normalized = preg_replace('/S\d+\s*E\d+/i', '', $normalized);
-    } elseif (preg_match('/(?:(?:\s*[\-\_]\s*|\b)(?:ep|episode)\s*|\s*[\-\_]\s*)(\d{1,4})\b/i', $normalized, $mEp)) {
+    } elseif (preg_match('/\b(\d+)(?:st|nd|rd|th)?\s*season\b/i', $normalized, $mSeason)) {
+        $season = (int)$mSeason[1];
+        $normalized = preg_replace('/\b\d+(?:st|nd|rd|th)?\s*season\b/i', '', $normalized);
+    } elseif (preg_match('/\bseason\s*(\d+)\b/i', $normalized, $mSeason)) {
+        $season = (int)$mSeason[1];
+        $normalized = preg_replace('/\bseason\s*\d+\b/i', '', $normalized);
+    } elseif (preg_match('/\bS(\d{1,2})\b/i', $normalized, $mSeasonS)) {
+        $season = (int)$mSeasonS[1];
+        $normalized = preg_replace('/\bS\d{1,2}\b/i', '', $normalized);
+    }
+
+    // Episode with version or raw tag (e.g. 01v2, 02v1, 05raw)
+    if ($episode === null && preg_match('/\b(\d{1,4})(?:v\d+|raw)\b/i', $normalized, $mV)) {
+        $episode = (int)$mV[1];
+        if ($season === null) $season = 1;
+        $normalized = preg_replace('/\b\d+(?:v\d+|raw)\b/i', '', $normalized);
+    }
+
+    if ($episode === null && preg_match('/(?:(?:\s*[\-\_]\s*|\b)(?:ep|episode)\s*|\s*[\-\_]\s*)(\d{1,4})\b/i', $normalized, $mEp)) {
         $episode = (int)$mEp[1];
-        $season = 1;
+        if ($season === null) $season = 1;
         $normalized = preg_replace('/(?:(?:\s*[\-\_]\s*|\b)(?:ep|episode)\s*|\s*[\-\_]\s*)\d{1,4}\b/i', '', $normalized);
     }
 
     // 4. Strip site watermarks, audio/video specs & release tags
     $watermarks = [
         'THENKIRI', 'DOWNLOADED', 'FROM', 'COM', 'NET', 'ORG', 'kissTVSeries', 'YTS', 'RARBG', '1337x', 'sf26',
-        'SubsPlease', 'Erai-raws', 'AnimePahe', 'Judas', 'ASW', 'HorribleSubs', 'Golumpa',
+        'SubsPlease', 'Erai-raws', 'AnimePahe', 'Judas', 'ASW', 'HorribleSubs', 'Golumpa', 'AH2',
         '1080p', '720p', '480p', '360p', '2160p', '4k', 'x264', 'x265', 'hevc', 'h264', 'h265', 'avc',
         'web-dl', 'webrip', 'hdrip', 'bluray', 'brrip', 'dvdrip', 'aac', 'ac3', '5.1', '7.1', '2.0',
         '720P HD', '1080P HD', '30fps', '60fps', 'uhd', 'hd', 'sd',
         'dv', 'hdr', 'hdr10', 'hdr10plus', '10bit', '8bit', 'hindi', 'english', 'ddp', 'ddp5.1', 'ddp7.1',
-        'vialle', 'silence', '4khdhub', 'dual', 'multi', 'sub', 'dub'
+        'vialle', 'silence', '4khdhub', 'dual', 'multi', 'sub', 'dub',
+        'ADN', 'CF-B', 'Netflix', 'DVD', 'BD', 'v0', 'v1', 'v2', 'v3', 'v4', 'v5'
     ];
     $pattern = '/\b(' . implode('|', array_map('preg_quote', $watermarks)) . ')\b/i';
     $normalized = preg_replace($pattern, '', $normalized);
+    $normalized = preg_replace('/\b(?:v\d+|\d+raw)\b/i', '', $normalized);
 
     // 5. If episode still not extracted, check standalone numeric token (e.g. 01, 82)
     if ($episode === null && preg_match('/\b(\d{1,4})\b/', $normalized, $mNum)) {
         $candidate = (int)$mNum[1];
         if ($candidate < 1900 || $candidate > 2099) {
             $episode = $candidate;
-            $season = 1;
+            if ($season === null) $season = 1;
             $normalized = preg_replace('/\b' . $mNum[1] . '\b/', '', $normalized, 1);
         }
     }
@@ -86,6 +109,7 @@ function cleanVideoTitle($filename) {
 
     // Clean remaining punctuation and whitespace
     $cleanTitle = trim(preg_replace('/[\.\_\-\[\]\(\)]+/', ' ', $normalized));
+    $cleanTitle = trim(preg_replace('/\b(?:\d+(?:st|nd|rd|th)?\s*season|season\s*\d+|s\d+|\d+(?:v\d+|raw)|v\d+|adn|cf\-b)\b/i', '', $cleanTitle));
     $cleanTitle = trim(preg_replace('/\s+/', ' ', $cleanTitle), " -");
 
     if (empty($cleanTitle) || strlen($cleanTitle) < 2) {
@@ -167,6 +191,447 @@ function findSeriesOverview($db, $seriesName) {
     return $meta['overview'] ?? null;
 }
 
+define('MFLIX_SSD_MOUNT', '/mnt/ssd_e');
+define('MFLIX_SSD_ROOT', '/mnt/ssd_e/mflix');
+define('MFLIX_VIDEO_EXTENSIONS', ['mp4', 'mkv', 'webm', 'avi', 'mov', 'm4v', 'ts']);
+define('MFLIX_SOURCE_ROOTS', ['/mnt/ssd_e', '/home/mphatic', '/media', '/mnt']);
+
+/**
+ * Return allowed browsable root presets for the MFlix staging folder browser.
+ */
+function getAllowedBrowseRoots(): array {
+    $candidates = [
+        ['label' => 'Second SSD (/mnt/ssd_e)', 'path' => MFLIX_SSD_MOUNT],
+        ['label' => 'Second SSD /mflix', 'path' => MFLIX_SSD_ROOT],
+        ['label' => 'Downloads', 'path' => '/home/mphatic/Downloads'],
+        ['label' => 'Videos', 'path' => '/home/mphatic/Videos'],
+        ['label' => 'Desktop', 'path' => '/home/mphatic/Desktop'],
+    ];
+    $roots = [];
+    foreach ($candidates as $c) {
+        if (is_dir($c['path']) && is_readable($c['path'])) {
+            $roots[] = [
+                'label' => $c['label'],
+                'path' => realpath($c['path']) ?: $c['path'],
+            ];
+        }
+    }
+    return $roots;
+}
+
+/**
+ * Validate that a filesystem path resolves inside one of the allowed local media roots.
+ */
+function isAllowedMflixSourcePath(string $path): ?string {
+    if ($path === '' || strpos($path, "\0") !== false) {
+        return null;
+    }
+    $real = realpath($path);
+    if ($real === false) {
+        return null;
+    }
+    foreach (MFLIX_SOURCE_ROOTS as $root) {
+        $rootReal = realpath($root) ?: rtrim($root, '/');
+        if ($real === $rootReal || strpos($real, $rootReal . '/') === 0) {
+            return $real;
+        }
+    }
+    return null;
+}
+
+/**
+ * Infer a clean series folder hint from a relative upload path or parent folder,
+ * ignoring generic container directories such as Downloads, Videos, mflix, or ssd_e.
+ */
+function inferFolderSeriesHint(string $relativePath, string $physicalPath = ''): ?string {
+    $genericContainers = [
+        'home', 'mphatic', 'downloads', 'videos', 'desktop', 'media', 'mnt',
+        'ssd_e', 'mflix', 'unsorted', 'downlods', 'movies', 'temp', 'tmp'
+    ];
+    if ($relativePath !== '' && strpos($relativePath, '/') !== 0 && strpos($relativePath, '/') !== false) {
+        $parts = explode('/', trim($relativePath, '/'));
+        if (count($parts) > 1 && $parts[0] !== '' && !in_array(strtolower($parts[0]), $genericContainers, true)) {
+            return $parts[0];
+        }
+    }
+    if ($physicalPath !== '') {
+        $parent = basename(dirname($physicalPath));
+        if ($parent !== '' && $parent !== '.' && $parent !== '/' && !in_array(strtolower($parent), $genericContainers, true)) {
+            // Only treat parent folder on /mnt/ssd_e/... as a series folder if directly under /mnt/ssd_e/<folder>
+            $grandParent = dirname(dirname($physicalPath));
+            if ($grandParent === MFLIX_SSD_MOUNT || $grandParent === MFLIX_SSD_ROOT || $grandParent === '/home/mphatic/Videos') {
+                return $parent;
+            }
+        }
+    }
+    return null;
+}
+
+/**
+ * Check if the Second SSD partition (/mnt/ssd_e) is actively mounted.
+ */
+function isSecondSsdMounted(): bool {
+    if (!is_dir(MFLIX_SSD_ROOT)) {
+        return false;
+    }
+    $mounts = @file_get_contents('/proc/mounts');
+    if ($mounts === false) {
+        return is_dir(MFLIX_SSD_ROOT);
+    }
+    foreach (explode("\n", $mounts) as $line) {
+        $parts = preg_split('/\s+/', trim($line));
+        if (isset($parts[1]) && $parts[1] === MFLIX_SSD_MOUNT) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Evaluate whether a media file physically exists, is readable, non-empty,
+ * and (when $deepProbe is true) contains a valid playable video stream via ffprobe.
+ * Returns null if playable, or an explicit error reason string otherwise.
+ */
+function evaluateMediaPlayability($filePath, bool $deepProbe = false): ?string {
+    $path = trim((string)$filePath);
+    if ($path === '') {
+        return 'Empty file path recorded';
+    }
+    if (strpos($path, MFLIX_SSD_MOUNT . '/') === 0 && !isSecondSsdMounted()) {
+        return 'Second SSD (' . MFLIX_SSD_MOUNT . ') is not mounted';
+    }
+    if (!file_exists($path) || !is_file($path)) {
+        return 'Missing physical file on disk';
+    }
+    if (!is_readable($path)) {
+        return 'Permission denied (unreadable by gateway)';
+    }
+    $size = @filesize($path);
+    if ($size === false || $size < 10240) {
+        return 'Empty or truncated file (< 10 KB)';
+    }
+    if ($deepProbe) {
+        $cmd = 'ffprobe -v error -select_streams v:0 -show_entries stream=codec_type,codec_name -of json ' . escapeshellarg($path) . ' 2>&1';
+        $outLines = [];
+        $code = 0;
+        @exec($cmd, $outLines, $code);
+        $rawOut = trim(implode("\n", $outLines));
+        if ($code !== 0) {
+            $firstErr = strtok($rawOut, "\n") ?: "ffprobe exit {$code}";
+            return 'Unplayable / corrupt media (' . substr($firstErr, 0, 110) . ')';
+        }
+        $parsed = @json_decode($rawOut, true);
+        $streams = $parsed['streams'] ?? [];
+        $hasVideo = false;
+        foreach ($streams as $st) {
+            if (($st['codec_type'] ?? '') === 'video' && !empty($st['codec_name'])) {
+                $hasVideo = true;
+                break;
+            }
+        }
+        if (!$hasVideo) {
+            return 'Unplayable file: no valid video stream detected';
+        }
+    }
+    return null;
+}
+
+/**
+ * Archive an unavailable / unplayable entry to deleted_files (deduplicated) and remove it from movies.
+ */
+function archiveEntryToDeleted(PDO $db, array $entry, string $reason): void {
+    $filePath = $entry['file_path'] ?? '';
+    if (!empty($filePath)) {
+        $db->prepare("DELETE FROM deleted_files WHERE file_path = ?")->execute([$filePath]);
+    }
+    $archiveStmt = $db->prepare("
+        INSERT INTO deleted_files (original_id, title, series_name, season, episode, episode_title, file_path, file_size, poster_path, backdrop_path, type, reason)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ");
+    $archiveStmt->execute([
+        $entry['id'] ?? null,
+        $entry['title'] ?? basename($filePath ?: 'Unknown'),
+        $entry['series_name'] ?? null,
+        $entry['season'] ?? null,
+        $entry['episode'] ?? null,
+        $entry['episode_title'] ?? null,
+        $filePath,
+        $entry['file_size'] ?? 0,
+        $entry['poster_path'] ?? null,
+        $entry['backdrop_path'] ?? null,
+        $entry['type'] ?? 'movie',
+        $reason
+    ]);
+    if (!empty($entry['id'])) {
+        $db->prepare("DELETE FROM movies WHERE id = ?")->execute([$entry['id']]);
+        $db->prepare("DELETE FROM watch_progress WHERE movie_id = ?")->execute([$entry['id']]);
+    }
+}
+
+/**
+ * Resolve destination directory inside /mnt/ssd_e/mflix and safely move/copy a video file there.
+ */
+function resolveSsdMflixDestination(string $filename, ?string $seriesName, string $relativePath = '', int $srcSize = 0): ?string {
+    if (!isSecondSsdMounted() || !is_writable(MFLIX_SSD_ROOT)) {
+        return null;
+    }
+
+    $targetFolder = null;
+    if (!empty($seriesName)) {
+        $targetFolder = $seriesName;
+    } else {
+        $targetFolder = inferFolderSeriesHint($relativePath);
+    }
+
+    $destDir = MFLIX_SSD_ROOT;
+    if (!empty($targetFolder)) {
+        $normTarget = trim(preg_replace('/[^a-z0-9]+/', ' ', strtolower($targetFolder)));
+        $matchedSubdir = null;
+        $bestPct = 0.0;
+        $candDir = null;
+
+        foreach (@scandir(MFLIX_SSD_ROOT) ?: [] as $sub) {
+            if ($sub === '.' || $sub === '..' || !is_dir(MFLIX_SSD_ROOT . '/' . $sub)) {
+                continue;
+            }
+            $normSub = trim(preg_replace('/[^a-z0-9]+/', ' ', strtolower($sub)));
+            if ($normSub === $normTarget) {
+                $matchedSubdir = $sub;
+                break;
+            }
+            similar_text($normTarget, $normSub, $pct);
+            if ($pct > $bestPct) {
+                $bestPct = $pct;
+                $candDir = $sub;
+            }
+        }
+
+        if ($matchedSubdir !== null) {
+            $destDir = MFLIX_SSD_ROOT . '/' . $matchedSubdir;
+        } elseif ($bestPct >= 86.0 && !empty($candDir)) {
+            $destDir = MFLIX_SSD_ROOT . '/' . $candDir;
+        } else {
+            $safeFolder = trim(preg_replace('/[<>:"\/\\\\|?*]+/', '', $targetFolder));
+            if ($safeFolder === '') $safeFolder = 'Unsorted Series';
+            $destDir = MFLIX_SSD_ROOT . '/' . $safeFolder;
+            if (!is_dir($destDir)) {
+                @mkdir($destDir, 0775, true);
+            }
+        }
+    }
+
+    $base = basename($filename);
+    $destPath = $destDir . '/' . $base;
+    if (file_exists($destPath)) {
+        if ($srcSize > 0 && @filesize($destPath) === $srcSize) {
+            return $destPath;
+        }
+        $nameOnly = pathinfo($base, PATHINFO_FILENAME);
+        $ext = pathinfo($base, PATHINFO_EXTENSION);
+        $i = 1;
+        while (file_exists($destDir . '/' . $nameOnly . "_{$i}." . $ext)) {
+            $i++;
+        }
+        $destPath = $destDir . '/' . $nameOnly . "_{$i}." . $ext;
+    }
+    return $destPath;
+}
+
+/**
+ * Safely relocate a video file to /mnt/ssd_e/mflix using atomic rename on the same
+ * filesystem or a hidden .part staged copy across filesystems, checking unlink honestly.
+ */
+function safeMoveFileToSsd(string $srcPath, string $destPath): array {
+    $srcReal = realpath($srcPath);
+    if (!$srcReal || !is_file($srcReal)) {
+        return ['ok' => false, 'path' => null, 'action' => 'error', 'source_deleted' => false, 'error' => 'Source file missing'];
+    }
+    if (strpos($srcReal, MFLIX_SSD_ROOT . '/') === 0) {
+        return ['ok' => true, 'path' => $srcReal, 'action' => 'already_on_ssd', 'source_deleted' => false];
+    }
+    $srcSize = @filesize($srcReal);
+    if ($srcSize === false || $srcSize <= 0) {
+        return ['ok' => false, 'path' => null, 'action' => 'error', 'source_deleted' => false, 'error' => 'Empty or unreadable source'];
+    }
+    $destDir = dirname($destPath);
+    if (!is_dir($destDir)) {
+        @mkdir($destDir, 0775, true);
+    }
+
+    if (file_exists($destPath) && @filesize($destPath) === $srcSize) {
+        $unlinked = @unlink($srcReal);
+        return [
+            'ok' => true,
+            'path' => realpath($destPath) ?: $destPath,
+            'action' => $unlinked ? 'moved' : 'reused_existing',
+            'source_deleted' => $unlinked,
+        ];
+    }
+
+    // Same partition (/mnt/ssd_e/... -> /mnt/ssd_e/mflix/...): instant atomic rename
+    if (strpos($srcReal, MFLIX_SSD_MOUNT . '/') === 0 && strpos($destPath, MFLIX_SSD_MOUNT . '/') === 0) {
+        if (@rename($srcReal, $destPath)) {
+            @chmod($destPath, 0664);
+            return [
+                'ok' => true,
+                'path' => realpath($destPath) ?: $destPath,
+                'action' => 'moved',
+                'source_deleted' => true,
+            ];
+        }
+    }
+
+    // Cross-partition: copy to hidden .part first so ssd_crawler never ingests partial writes
+    $tmpPart = $destDir . '/.' . basename($destPath) . '.part.' . getmypid();
+    if (!@copy($srcReal, $tmpPart)) {
+        @unlink($tmpPart);
+        return ['ok' => false, 'path' => null, 'action' => 'error', 'source_deleted' => false, 'error' => 'Copy to Second SSD failed'];
+    }
+    clearstatcache(true, $tmpPart);
+    if (@filesize($tmpPart) !== $srcSize) {
+        @unlink($tmpPart);
+        return ['ok' => false, 'path' => null, 'action' => 'error', 'source_deleted' => false, 'error' => 'Size verification failed'];
+    }
+    @chmod($tmpPart, 0664);
+    if (!@rename($tmpPart, $destPath)) {
+        @unlink($tmpPart);
+        return ['ok' => false, 'path' => null, 'action' => 'error', 'source_deleted' => false, 'error' => 'Atomic finalize rename failed'];
+    }
+
+    $unlinked = @unlink($srcReal);
+    return [
+        'ok' => true,
+        'path' => realpath($destPath) ?: $destPath,
+        'action' => $unlinked ? 'moved' : 'copied',
+        'source_deleted' => $unlinked,
+    ];
+}
+
+/**
+ * Pure-PHP literal filename recursive search (immune to fnmatch/glob issues with '[' or ']').
+ */
+function findMatchingFileRecursive(string $rootDir, string $basename, int $expectedSize = 0, int $maxDepth = 7): ?string {
+    if ($basename === '' || !is_dir($rootDir) || !is_readable($rootDir)) {
+        return null;
+    }
+    $skipDirs = [
+        'mspot', '$recycle.bin', 'system volume information', '.git', 'node_modules',
+        '.cache', '.local', '.gemini', '.config', '.cargo', '.npm', '.android', 'android', '.vscode'
+    ];
+    $ciFallback = null;
+    try {
+        $dirIt = new \RecursiveDirectoryIterator(
+            $rootDir,
+            \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::CURRENT_AS_FILEINFO
+        );
+        $filterIt = new \RecursiveCallbackFilterIterator($dirIt, function ($current) use ($skipDirs) {
+            if ($current->isDir()) {
+                $name = $current->getFilename();
+                if ($name === '' || $name[0] === '.' || in_array(strtolower($name), $skipDirs, true)) {
+                    return false;
+                }
+                return $current->isReadable();
+            }
+            return true;
+        });
+        $it = new \RecursiveIteratorIterator($filterIt, \RecursiveIteratorIterator::SELF_FIRST);
+        $it->setMaxDepth($maxDepth);
+        foreach ($it as $file) {
+            if (!$file->isFile()) {
+                continue;
+            }
+            $name = $file->getFilename();
+            if ($name === $basename) {
+                if ($expectedSize <= 0 || $file->getSize() === $expectedSize) {
+                    return $file->getRealPath() ?: $file->getPathname();
+                }
+                if ($ciFallback === null) {
+                    $ciFallback = $file->getRealPath() ?: $file->getPathname();
+                }
+            } elseif ($ciFallback === null && strcasecmp($name, $basename) === 0) {
+                if ($expectedSize <= 0 || $file->getSize() === $expectedSize) {
+                    $ciFallback = $file->getRealPath() ?: $file->getPathname();
+                }
+            }
+        }
+    } catch (\Throwable $e) {
+        // Ignore unreadable subtrees
+    }
+    return $ciFallback;
+}
+
+/**
+ * Resolve a physical video file from explicit path, relative path, base_dir, Second SSD, or common user folders.
+ */
+function findPhysicalMediaFile(string $filename, string $relativePath = '', string $baseDir = '', int $expectedSize = 0): ?string {
+    if ($relativePath !== '' && strpos($relativePath, '/') === 0) {
+        $directAllowed = isAllowedMflixSourcePath($relativePath);
+        if ($directAllowed && is_file($directAllowed)) {
+            return $directAllowed;
+        }
+    }
+
+    $directRoots = [];
+    if ($baseDir !== '' && is_dir($baseDir)) {
+        $directRoots[] = $baseDir;
+    }
+    $commonDirs = [
+        MFLIX_SSD_ROOT,
+        MFLIX_SSD_MOUNT,
+        '/home/mphatic/Downloads',
+        '/home/mphatic/Videos',
+        '/home/mphatic/Desktop',
+        '/home/mphatic',
+        '/media',
+        '/mnt'
+    ];
+    foreach ($commonDirs as $cDir) {
+        if (is_dir($cDir)) {
+            $directRoots[] = $cDir;
+        }
+    }
+
+    $seenRoots = [];
+    $orderedRoots = [];
+    foreach ($directRoots as $root) {
+        $realRoot = realpath($root) ?: rtrim($root, '/');
+        if (isset($seenRoots[$realRoot])) {
+            continue;
+        }
+        $seenRoots[$realRoot] = true;
+        $orderedRoots[] = $realRoot;
+
+        if ($relativePath !== '' && strpos($relativePath, '/') !== 0) {
+            $relCand = $realRoot . '/' . ltrim($relativePath, '/');
+            if (is_file($relCand)) {
+                return realpath($relCand) ?: $relCand;
+            }
+        }
+        if ($filename !== '') {
+            $directCand = $realRoot . '/' . $filename;
+            if (is_file($directCand)) {
+                return realpath($directCand) ?: $directCand;
+            }
+        }
+    }
+
+    foreach ($orderedRoots as $root) {
+        $depth = ($root === '/home/mphatic') ? 4 : 7;
+        $found = findMatchingFileRecursive($root, $filename, $expectedSize, $depth);
+        if ($found !== null && is_file($found)) {
+            return $found;
+        }
+    }
+    return null;
+}
+
+function findFileOnSecondSsd(string $basename): ?string {
+    if (!isSecondSsdMounted() || $basename === '') {
+        return null;
+    }
+    return findMatchingFileRecursive(MFLIX_SSD_ROOT, $basename, 0, 5);
+}
+
 /**
  * Helper to fetch online metadata for local media during scan
  */
@@ -187,7 +652,8 @@ if ($action === 'movies') {
     $device_id = $_GET['device_id'] ?? 'default';
     $group_series = isset($_GET['group_series']) ? (int)$_GET['group_series'] : 1;
     $page = max(1, (int)($_GET['page'] ?? 1));
-    $limit = max(1, min(100, (int)($_GET['limit'] ?? 24)));
+    $rawLimit = isset($_GET['limit']) ? (int)$_GET['limit'] : 500;
+    $limit = ($rawLimit <= 0) ? 1000 : max(1, min(1000, $rawLimit));
     
     $query = "
         SELECT m.*,
@@ -234,10 +700,14 @@ if ($action === 'movies') {
 
     $processedMovies = [];
     foreach ($rawMovies as $m) {
-        $hasFile = (!empty($m['file_path']) && file_exists($m['file_path']));
-        if (!$hasFile) {
-            $db->prepare("UPDATE movies SET is_available = 0 WHERE id = ?")->execute([$m['id']]);
-            continue; // Do not display deleted media in active library
+        $needDeep = ((int)($m['is_available'] ?? 1) === 0);
+        $failReason = evaluateMediaPlayability($m['file_path'] ?? '', $needDeep);
+        if ($failReason !== null) {
+            archiveEntryToDeleted($db, $m, $failReason);
+            continue;
+        }
+        if ($needDeep) {
+            $db->prepare("UPDATE movies SET is_available = 1 WHERE id = ?")->execute([$m['id']]);
         }
         $m['is_available'] = 1;
         
@@ -250,15 +720,25 @@ if ($action === 'movies') {
         $m['watch_state'] = $isWatched ? 'watched' : ($inProgress ? 'in_progress' : 'unwatched');
         $m['progress_pct'] = ($dur > 0) ? min(100, round(($pos / $dur) * 100)) : 0;
         
-        // Dynamically set poster and backdrop via thumb.php with cache-busting timestamp
+        // Dynamically set poster and backdrop via thumb.php with folder-cover-aware cache busting
         if (empty($m['poster_path']) || strpos($m['poster_path'], 'http') !== 0) {
-            $p = __DIR__ . '/thumbnails/' . $m['id'] . '_poster.jpg';
-            $v = file_exists($p) ? filemtime($p) : time();
+            $rawPoster = (string)($m['poster_path'] ?? '');
+            if ($rawPoster !== '' && is_file($rawPoster)) {
+                $v = (int)@filemtime($rawPoster);
+            } else {
+                $p = __DIR__ . '/thumbnails/' . $m['id'] . '_poster.jpg';
+                $v = file_exists($p) ? (int)@filemtime($p) : 1;
+            }
             $m['poster_path'] = 'thumb.php?id=' . $m['id'] . '&type=poster&v=' . $v;
         }
         if (empty($m['backdrop_path']) || strpos($m['backdrop_path'], 'http') !== 0) {
-            $b = __DIR__ . '/thumbnails/' . $m['id'] . '_backdrop.jpg';
-            $v = file_exists($b) ? filemtime($b) : time();
+            $rawBack = (string)($m['backdrop_path'] ?? '');
+            if ($rawBack !== '' && is_file($rawBack)) {
+                $v = (int)@filemtime($rawBack);
+            } else {
+                $b = __DIR__ . '/thumbnails/' . $m['id'] . '_backdrop.jpg';
+                $v = file_exists($b) ? (int)@filemtime($b) : 1;
+            }
             $m['backdrop_path'] = 'thumb.php?id=' . $m['id'] . '&type=backdrop&v=' . $v;
         }
 
@@ -277,6 +757,7 @@ if ($action === 'movies') {
                     $seriesTitle = preg_replace('/\s*S\d+\s*E\d+.*/i', '', $seriesTitle);
                     $seriesTitle = trim(preg_replace('/(NKIRI|S\d+E\d+|Season \d+|\(.*\))/i', '', $seriesTitle));
                 }
+                // Folder-first grouping: keep exact series_name (folder title) intact
                 $groupKey = strtolower($seriesTitle ?: $m['title']);
 
                 if (!isset($groups[$groupKey])) {
@@ -354,6 +835,23 @@ if ($action === 'movies') {
         }
     }
 
+    $counts = [
+        'total' => count($finalList),
+        'movie' => 0,
+        'series' => 0,
+        'anime' => 0,
+        'unwatched' => 0,
+        'watched' => 0,
+    ];
+    foreach ($finalList as $item) {
+        $t = strtolower((string)($item['type'] ?? 'movie'));
+        if ($t === 'anime') $counts['anime']++;
+        elseif ($t === 'series') $counts['series']++;
+        else $counts['movie']++;
+        if (($item['watch_state'] ?? '') === 'watched') $counts['watched']++;
+        else $counts['unwatched']++;
+    }
+
     $total = count($finalList);
     $totalPages = max(1, ceil($total / $limit));
     $offset = ($page - 1) * $limit;
@@ -362,6 +860,7 @@ if ($action === 'movies') {
     echo json_encode([
         'movies' => $pagedMovies,
         'total' => $total,
+        'counts' => $counts,
         'page' => $page,
         'limit' => $limit,
         'total_pages' => $totalPages
@@ -387,34 +886,33 @@ if ($action === 'series_episodes') {
         exit;
     }
 
-    $seriesName = $current['series_name'] ?? '';
-    if (empty($seriesName)) {
-        $seriesName = preg_replace('/\s*[\-\_]\s*(?:Ep|Episode|S\d+\s*E\d+).*/i', '', $current['title']);
-        $seriesName = preg_replace('/\s*S\d+\s*E\d+.*/i', '', $seriesName);
+    $seriesName = trim((string)($current['series_name'] ?? ''));
+    if ($seriesName !== '') {
+        // Strict folder-first grouping: match exact series_name (folder) so shows never mix or split
+        $stmtAll = $db->prepare("
+            SELECT m.*,
+                   COALESCE(p.position, p_def.position, 0) as position,
+                   COALESCE(p.duration, p_def.duration, 0) as duration
+            FROM movies m
+            LEFT JOIN watch_progress p ON m.id = p.movie_id AND p.device_id = ?
+            LEFT JOIN watch_progress p_def ON m.id = p_def.movie_id AND p_def.device_id = 'default'
+            WHERE LOWER(TRIM(COALESCE(m.series_name, ''))) = LOWER(TRIM(?))
+            ORDER BY COALESCE(m.season, 1) ASC, COALESCE(m.episode, 0) ASC, m.id ASC
+        ");
+        $stmtAll->execute([$device_id, $seriesName]);
+    } else {
+        $stmtAll = $db->prepare("
+            SELECT m.*,
+                   COALESCE(p.position, p_def.position, 0) as position,
+                   COALESCE(p.duration, p_def.duration, 0) as duration
+            FROM movies m
+            LEFT JOIN watch_progress p ON m.id = p.movie_id AND p.device_id = ?
+            LEFT JOIN watch_progress p_def ON m.id = p_def.movie_id AND p_def.device_id = 'default'
+            WHERE m.id = ?
+            ORDER BY m.id ASC
+        ");
+        $stmtAll->execute([$device_id, $id]);
     }
-    $cleanSeries = trim(preg_replace('/(NKIRI|S\d+E\d+|Season \d+|\(.*\))/i', '', $seriesName));
-    if (!$cleanSeries || strlen($cleanSeries) < 2) {
-        $cleanSeries = $seriesName;
-    }
-
-    $stmtAll = $db->prepare("
-        SELECT m.*,
-               COALESCE(p.position, p_def.position, 0) as position,
-               COALESCE(p.duration, p_def.duration, 0) as duration
-        FROM movies m
-        LEFT JOIN watch_progress p ON m.id = p.movie_id AND p.device_id = ?
-        LEFT JOIN watch_progress p_def ON m.id = p_def.movie_id AND p_def.device_id = 'default'
-        WHERE (? != '' AND m.series_name = ?)
-           OR (? != '' AND (m.type IN ('series', 'anime') AND m.series_name IS NOT NULL AND m.series_name LIKE ?))
-           OR (? != '' AND (m.type IN ('series', 'anime') AND m.title LIKE ?))
-        ORDER BY COALESCE(m.season, 1) ASC, COALESCE(m.episode, 0) ASC, m.id ASC
-    ");
-    $stmtAll->execute([
-        $device_id,
-        $seriesName, $seriesName,
-        $cleanSeries, '%' . $cleanSeries . '%',
-        $cleanSeries, '%' . $cleanSeries . '%'
-    ]);
     $rawEps = $stmtAll->fetchAll();
 
 
@@ -490,68 +988,69 @@ function performDriveHealthCheck($db) {
     $removedCount = 0;
     $missingFiles = [];
 
-    // 1. Reconcile movies table against physical storage
-    $stmtMovies = $db->query("SELECT id, title, series_name, season, episode, episode_title, file_path, file_size, poster_path, backdrop_path, type FROM movies");
-    $archiveStmt = $db->prepare("
-        INSERT INTO deleted_files (original_id, title, series_name, season, episode, episode_title, file_path, file_size, poster_path, backdrop_path, type, reason)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Missing physical file on drive (Health Check)')
-    ");
-    $delMovieStmt = $db->prepare("DELETE FROM movies WHERE id = ?");
-    $delProgressStmt = $db->prepare("DELETE FROM watch_progress WHERE movie_id = ?");
-
+    // 1. Reconcile movies table against physical storage AND playability
+    $stmtMovies = $db->query("SELECT id, title, series_name, season, episode, episode_title, file_path, file_size, poster_path, backdrop_path, type, is_available FROM movies");
     foreach ($stmtMovies->fetchAll() as $m) {
         $totalChecked++;
-        if (empty($m['file_path']) || !file_exists($m['file_path'])) {
-            $archiveStmt->execute([
-                $m['id'], $m['title'], $m['series_name'] ?? null, $m['season'] ?? null,
-                $m['episode'] ?? null, $m['episode_title'] ?? null, $m['file_path'],
-                $m['file_size'] ?? 0, $m['poster_path'] ?? null, $m['backdrop_path'] ?? null,
-                $m['type'] ?? 'movie'
-            ]);
-            $delMovieStmt->execute([$m['id']]);
-            $delProgressStmt->execute([$m['id']]);
+        $reason = evaluateMediaPlayability($m['file_path'] ?? '', true);
+        if ($reason !== null) {
+            archiveEntryToDeleted($db, $m, $reason);
             $removedCount++;
             $missingFiles[] = [
-                'id' => $m['id'],
-                'title' => $m['title'],
-                'file_path' => $m['file_path']
+                'id'        => $m['id'],
+                'title'     => $m['title'],
+                'file_path' => $m['file_path'],
+                'reason'    => $reason
             ];
         } else {
+            if ((int)($m['is_available'] ?? 1) !== 1) {
+                $db->prepare("UPDATE movies SET is_available = 1 WHERE id = ?")->execute([$m['id']]);
+            }
             $healthyCount++;
         }
     }
 
-    // 2. Reconcile import_queue against physical storage
-    $stmtQueue = $db->query("SELECT id, file_path FROM import_queue");
+    // 2. Reconcile pending import_queue items against physical storage
+    $stmtQueue = $db->query("SELECT * FROM import_queue WHERE status IN ('pending', 'reviewing')");
     $delQueueStmt = $db->prepare("DELETE FROM import_queue WHERE id = ?");
+    $ssdMountedNow = isSecondSsdMounted();
     foreach ($stmtQueue->fetchAll() as $q) {
-        if (!empty($q['file_path']) && !file_exists($q['file_path'])) {
+        $qPath = $q['file_path'] ?? '';
+        // Preserve Second SSD queue entries while /mnt/ssd_e is temporarily unmounted
+        if (!$ssdMountedNow && strpos($qPath, MFLIX_SSD_MOUNT . '/') === 0) {
+            continue;
+        }
+        $qReason = evaluateMediaPlayability($qPath, false);
+        if ($qReason !== null) {
+            if (strpos($qReason, 'Missing') === false) {
+                archiveEntryToDeleted($db, $q, '[Queue] ' . $qReason);
+            }
             $delQueueStmt->execute([$q['id']]);
         }
     }
 
     $durationMs = round((microtime(true) - $startTime) * 1000, 2);
 
-    $logMsg = "[Health Check] Checked {$totalChecked} indexed media files: {$healthyCount} healthy on drive, {$removedCount} missing archived.";
+    $logMsg = "[Health Check] Checked {$totalChecked} indexed media files: {$healthyCount} playable on disk, {$removedCount} missing/unplayable archived.";
     $logStmt = $db->prepare("INSERT INTO activity_logs (level, message) VALUES (?, ?)");
     $logStmt->execute([($removedCount > 0 ? 'warning' : 'info'), $logMsg]);
 
-    $totalActive = (int)$db->query("SELECT count(*) FROM movies")->fetchColumn();
-    $totalQueue = (int)$db->query("SELECT count(*) FROM import_queue WHERE status = 'pending'")->fetchColumn();
+    $totalActive = (int)$db->query("SELECT count(*) FROM movies WHERE is_available = 1")->fetchColumn();
+    $totalQueue = (int)$db->query("SELECT count(*) FROM import_queue WHERE status IN ('pending', 'reviewing')")->fetchColumn();
     $totalDeleted = (int)$db->query("SELECT count(*) FROM deleted_files")->fetchColumn();
 
     return [
-        'success' => true,
-        'healthy' => ($removedCount === 0),
+        'success'       => true,
+        'healthy'       => ($removedCount === 0),
         'total_checked' => $totalChecked,
         'healthy_count' => $healthyCount,
         'missing_count' => $removedCount,
         'missing_files' => $missingFiles,
-        'duration_ms' => $durationMs,
-        'total_active' => $totalActive,
-        'total_queue' => $totalQueue,
+        'duration_ms'   => $durationMs,
+        'total_active'  => $totalActive,
+        'total_queue'   => $totalQueue,
         'total_deleted' => $totalDeleted,
-        'message' => $logMsg
+        'message'       => $logMsg
     ];
 }
 
@@ -597,22 +1096,151 @@ if ($action === 'recheck_deleted') {
     $stmt = $db->prepare("SELECT * FROM deleted_files WHERE id = ?");
     $stmt->execute([$id]);
     $item = $stmt->fetch();
-    if ($item && file_exists($item['file_path'])) {
+    if (!$item) {
+        echo json_encode(['success' => false, 'restored' => false, 'message' => 'Entry not found.']);
+        exit;
+    }
+
+    $candidatePath = $item['file_path'] ?? '';
+    $reason = evaluateMediaPlayability($candidatePath, true);
+    if ($reason !== null && !empty($candidatePath)) {
+        $relocated = findFileOnSecondSsd(basename($candidatePath));
+        if ($relocated) {
+            $candidatePath = $relocated;
+            $reason = evaluateMediaPlayability($candidatePath, true);
+        }
+    }
+
+    if ($reason === null && !empty($candidatePath)) {
         $stmtQ = $db->prepare("
-            INSERT OR REPLACE INTO import_queue (file_path, filename, file_size, title, type, series_name, season, episode, poster_path, backdrop_path, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+            INSERT OR REPLACE INTO import_queue (file_path, filename, file_size, title, type, series_name, season, episode, poster_path, backdrop_path, status, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', datetime('now'))
         ");
         $stmtQ->execute([
-            $item['file_path'], basename($item['file_path']), $item['file_size'], $item['title'],
+            $candidatePath, basename($candidatePath), @filesize($candidatePath) ?: $item['file_size'], $item['title'],
             $item['type'], $item['series_name'], $item['season'], $item['episode'],
             $item['poster_path'], $item['backdrop_path']
         ]);
         $delStmt = $db->prepare("DELETE FROM deleted_files WHERE id = ?");
         $delStmt->execute([$id]);
-        echo json_encode(['success' => true, 'restored' => true, 'message' => 'Physical file detected! Restored to Import Staging Queue.']);
+        echo json_encode(['success' => true, 'restored' => true, 'message' => 'Playable file verified! Restored to Staging Queue for manual approval.']);
     } else {
-        echo json_encode(['success' => false, 'restored' => false, 'message' => 'Physical file is still missing on disk.']);
+        $upErr = $db->prepare("UPDATE deleted_files SET reason = ? WHERE id = ?");
+        $upErr->execute([$reason ?: 'Physical file missing on disk', $id]);
+        echo json_encode(['success' => false, 'restored' => false, 'message' => $reason ?: 'Physical file is still missing or unplayable.']);
     }
+    exit;
+}
+
+if ($action === 'recheck_all_deleted') {
+    $rows = $db->query("SELECT * FROM deleted_files")->fetchAll();
+    $restored = 0;
+    $stillMissing = 0;
+    $stmtQ = $db->prepare("
+        INSERT OR REPLACE INTO import_queue (file_path, filename, file_size, title, type, series_name, season, episode, poster_path, backdrop_path, status, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', datetime('now'))
+    ");
+    $delStmt = $db->prepare("DELETE FROM deleted_files WHERE id = ?");
+    $upErr = $db->prepare("UPDATE deleted_files SET reason = ? WHERE id = ?");
+
+    foreach ($rows as $item) {
+        $candidatePath = $item['file_path'] ?? '';
+        $reason = evaluateMediaPlayability($candidatePath, true);
+        if ($reason !== null && !empty($candidatePath)) {
+            $relocated = findFileOnSecondSsd(basename($candidatePath));
+            if ($relocated) {
+                $candidatePath = $relocated;
+                $reason = evaluateMediaPlayability($candidatePath, true);
+            }
+        }
+        if ($reason === null && !empty($candidatePath)) {
+            $stmtQ->execute([
+                $candidatePath, basename($candidatePath), @filesize($candidatePath) ?: $item['file_size'], $item['title'],
+                $item['type'], $item['series_name'], $item['season'], $item['episode'],
+                $item['poster_path'], $item['backdrop_path']
+            ]);
+            $delStmt->execute([$item['id']]);
+            $restored++;
+        } else {
+            $upErr->execute([$reason ?: 'Physical file missing on disk', $item['id']]);
+            $stillMissing++;
+        }
+    }
+    echo json_encode(['success' => true, 'restored' => $restored, 'still_missing' => $stillMissing]);
+    exit;
+}
+
+if ($action === 'browse_server_dir') {
+    $roots = getAllowedBrowseRoots();
+    $requestedPath = trim($_GET['path'] ?? $_POST['path'] ?? '');
+    if ($requestedPath === '') {
+        $requestedPath = !empty($roots) ? $roots[0]['path'] : '/home/mphatic';
+    }
+    $resolvedDir = isAllowedMflixSourcePath($requestedPath);
+    if (!$resolvedDir || !is_dir($resolvedDir) || !is_readable($resolvedDir)) {
+        http_response_code(400);
+        echo json_encode([
+            'success' => false,
+            'error' => 'Directory not accessible or outside allowed storage roots',
+            'roots' => $roots
+        ]);
+        exit;
+    }
+
+    $inLib = [];
+    foreach ($db->query("SELECT file_path FROM movies")->fetchAll() as $r) {
+        if (!empty($r['file_path'])) $inLib[$r['file_path']] = true;
+    }
+    $inQ = [];
+    foreach ($db->query("SELECT file_path FROM import_queue WHERE status IN ('pending', 'reviewing')")->fetchAll() as $r) {
+        if (!empty($r['file_path'])) $inQ[$r['file_path']] = true;
+    }
+
+    $dirs = [];
+    $videos = [];
+    $skipDirs = ['mspot', '$recycle.bin', 'system volume information', '.git', 'node_modules'];
+    foreach (@scandir($resolvedDir) ?: [] as $entry) {
+        if ($entry === '.' || $entry === '..' || $entry[0] === '.') {
+            continue;
+        }
+        $full = $resolvedDir . '/' . $entry;
+        if (is_dir($full)) {
+            if (in_array(strtolower($entry), $skipDirs, true) || !is_readable($full)) {
+                continue;
+            }
+            $dirs[] = ['name' => $entry, 'path' => realpath($full) ?: $full];
+        } elseif (is_file($full)) {
+            $ext = strtolower(pathinfo($entry, PATHINFO_EXTENSION));
+            if (!in_array($ext, MFLIX_VIDEO_EXTENSIONS, true)) {
+                continue;
+            }
+            $realFile = realpath($full) ?: $full;
+            $videos[] = [
+                'name' => $entry,
+                'full_path' => $realFile,
+                'size' => @filesize($realFile) ?: 0,
+                'ext' => $ext,
+                'in_library' => isset($inLib[$realFile]),
+                'in_queue' => isset($inQ[$realFile]),
+            ];
+        }
+    }
+
+    usort($dirs, function ($a, $b) { return strcasecmp($a['name'], $b['name']); });
+    usort($videos, function ($a, $b) { return strcasecmp($a['name'], $b['name']); });
+
+    $parentDir = dirname($resolvedDir);
+    $allowedParent = ($parentDir !== $resolvedDir) ? isAllowedMflixSourcePath($parentDir) : null;
+
+    echo json_encode([
+        'success' => true,
+        'ssd_mounted' => isSecondSsdMounted(),
+        'current_path' => $resolvedDir,
+        'parent_path' => $allowedParent,
+        'roots' => $roots,
+        'dirs' => $dirs,
+        'files' => $videos
+    ]);
     exit;
 }
 
@@ -625,15 +1253,21 @@ if ($action === 'index_files' || $action === 'manual_index') {
 
     $baseDir = trim($input['base_dir'] ?? '');
     if (empty($baseDir) || !is_dir($baseDir)) {
-        $stmtSetting = $db->query("SELECT value FROM settings WHERE key = 'movies_dir'");
-        $row = $stmtSetting->fetch();
-        $baseDir = ($row && !empty($row['value']) && is_dir($row['value'])) ? $row['value'] : '/home/mphatic/Videos';
+        if (isSecondSsdMounted()) {
+            $baseDir = MFLIX_SSD_ROOT;
+        } else {
+            $stmtSetting = $db->query("SELECT value FROM settings WHERE key = 'movies_dir'");
+            $row = $stmtSetting->fetch();
+            $baseDir = ($row && !empty($row['value']) && is_dir($row['value'])) ? $row['value'] : '/home/mphatic/Videos';
+        }
     }
 
     if (is_dir($baseDir)) {
         $stmt = $db->prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('movies_dir', ?)");
         $stmt->execute([$baseDir]);
     }
+
+    $overrideSeries = trim($input['series_name'] ?? '');
 
     $files = $input['files'] ?? [];
     if (is_string($files)) {
@@ -646,100 +1280,67 @@ if ($action === 'index_files' || $action === 'manual_index') {
         exit;
     }
 
-    $allowedExts = ['mp4', 'mkv', 'webm', 'avi', 'mov', 'ts'];
-    $added = [];
     $staged = [];
+    $movedCount = 0;
+    $copiedCount = 0;
+    $unplayable = [];
     $alreadyInLibrary = [];
     $alreadyInQueue = [];
     $notFound = [];
+    $skippedUnsupported = [];
 
     $stmtCheckMovie = $db->prepare("SELECT id, title FROM movies WHERE file_path = ?");
     $stmtCheckQueue = $db->prepare("SELECT id, title, status FROM import_queue WHERE file_path = ?");
     $stmtInsertQueue = $db->prepare("
         INSERT OR REPLACE INTO import_queue (
-            filename, file_path, title, year, rating, overview, poster_path, backdrop_path, genres, runtime, type, season, episode, series_name, file_size, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+            filename, file_path, title, year, rating, overview, poster_path, backdrop_path, genres, runtime, type, season, episode, series_name, file_size, status, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', datetime('now'))
     ");
 
     foreach ($files as $f) {
-        $filename = is_array($f) ? ($f['name'] ?? '') : (string)$f;
-        $relativePath = is_array($f) ? ($f['relative_path'] ?? '') : '';
+        $filename = is_array($f) ? trim((string)($f['name'] ?? '')) : basename((string)$f);
+        $explicitFullPath = is_array($f) ? trim((string)($f['full_path'] ?? '')) : '';
+        $relativePath = is_array($f) ? trim((string)($f['relative_path'] ?? ($f['path'] ?? ''))) : '';
         $fileSize = is_array($f) ? (int)($f['size'] ?? 0) : 0;
 
-        if (empty($filename)) continue;
-
-        $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
-        if (!in_array($ext, $allowedExts)) {
+        if ($filename === '' && $explicitFullPath !== '') {
+            $filename = basename($explicitFullPath);
+        }
+        if ($filename === '') {
             continue;
         }
 
-        // 1. Check relative path if provided
-        $physicalPath = null;
-        if (!empty($relativePath)) {
-            $candidate = rtrim($baseDir, '/') . '/' . ltrim($relativePath, '/');
-            if (file_exists($candidate) && is_file($candidate)) {
-                $physicalPath = realpath($candidate);
-            }
-        }
-
-        // 2. Check direct path under base directory
-        if (!$physicalPath) {
-            $candidate = rtrim($baseDir, '/') . '/' . $filename;
-            if (file_exists($candidate) && is_file($candidate)) {
-                $physicalPath = realpath($candidate);
-            }
-        }
-
-        // 3. Fast targeted find within base directory
-        if (!$physicalPath) {
-            $escDir = escapeshellarg($baseDir);
-            $escName = escapeshellarg($filename);
-            $found = trim(shell_exec("find {$escDir} -name {$escName} -print -quit 2>/dev/null"));
-            if (!empty($found) && file_exists($found) && is_file($found)) {
-                $physicalPath = realpath($found);
-            }
-        }
-
-        // 3b. Search common gateway paths (~/Downloads, ~/Videos, /media, /mnt)
-        if (!$physicalPath) {
-            $commonDirs = ['/home/mphatic/Downloads', '/home/mphatic/Videos', '/home/mphatic', '/media', '/mnt'];
-            foreach ($commonDirs as $cDir) {
-                if (!is_dir($cDir)) continue;
-                $directCand = rtrim($cDir, '/') . '/' . $filename;
-                if (file_exists($directCand) && is_file($directCand)) {
-                    $physicalPath = realpath($directCand);
-                    break;
-                }
-                if (!empty($relativePath)) {
-                    $relCand = rtrim($cDir, '/') . '/' . ltrim($relativePath, '/');
-                    if (file_exists($relCand) && is_file($relCand)) {
-                        $physicalPath = realpath($relCand);
-                        break;
-                    }
-                }
-            }
-        }
-
-        // 3c. Fast search under /home/mphatic
-        if (!$physicalPath) {
-            $escHome = escapeshellarg('/home/mphatic');
-            $escName = escapeshellarg($filename);
-            $foundHome = trim(shell_exec("find {$escHome} -maxdepth 4 -name {$escName} -print -quit 2>/dev/null"));
-            if (!empty($foundHome) && file_exists($foundHome) && is_file($foundHome)) {
-                $physicalPath = realpath($foundHome);
-            }
-        }
-
-        // 4. File existence verification
-        if (!$physicalPath || !file_exists($physicalPath)) {
-            $notFound[] = [
+        $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        if (!in_array($ext, MFLIX_VIDEO_EXTENSIONS, true)) {
+            $skippedUnsupported[] = [
                 'filename' => $filename,
-                'error' => "File not found physically on disk under {$baseDir} or Downloads"
+                'error' => "Unsupported extension (.{$ext})"
             ];
             continue;
         }
 
-        // 5. Check if already approved and present in movies library
+        // 1. Resolve physical file safely (explicit server path -> relative/base -> recursive literal search)
+        $physicalPath = null;
+        if ($explicitFullPath !== '') {
+            $allowedFull = isAllowedMflixSourcePath($explicitFullPath);
+            if ($allowedFull && is_file($allowedFull)) {
+                $physicalPath = $allowedFull;
+            }
+        }
+        if (!$physicalPath) {
+            $physicalPath = findPhysicalMediaFile($filename, $relativePath, $baseDir, $fileSize);
+        }
+
+        // 2. File existence verification
+        if (!$physicalPath || !file_exists($physicalPath)) {
+            $notFound[] = [
+                'filename' => $filename,
+                'error' => "File not found on Second SSD (/mnt/ssd_e), Downloads, Videos, or Desktop"
+            ];
+            continue;
+        }
+
+        // 3. Check duplicate status BEFORE relocating so we never duplicate an already-tracked file
         $stmtCheckMovie->execute([$physicalPath]);
         $existingMovie = $stmtCheckMovie->fetch();
         if ($existingMovie) {
@@ -751,10 +1352,9 @@ if ($action === 'index_files' || $action === 'manual_index') {
             continue;
         }
 
-        // 6. Check if already waiting in import staging queue
         $stmtCheckQueue->execute([$physicalPath]);
         $existingQueue = $stmtCheckQueue->fetch();
-        if ($existingQueue && in_array($existingQueue['status'], ['pending', 'reviewing'])) {
+        if ($existingQueue && in_array($existingQueue['status'], ['pending', 'reviewing'], true)) {
             $alreadyInQueue[] = [
                 'id' => $existingQueue['id'],
                 'title' => $existingQueue['title'],
@@ -764,7 +1364,7 @@ if ($action === 'index_files' || $action === 'manual_index') {
             continue;
         }
 
-        // 7. Clean Title Parsing for Queue
+        // 4. Clean Title Parsing for Queue
         $parsed = cleanVideoTitle($filename);
         $cleanTitle = $parsed['clean_title'];
         $parsedYear = $parsed['year'];
@@ -773,11 +1373,88 @@ if ($action === 'index_files' || $action === 'manual_index') {
         $episode = $parsed['episode'];
         $finalTitle = $parsed['title'];
 
-        $overview = "Local high-definition media file. Pending verification in staging queue.";
+        $seriesName = $overrideSeries ?: ($parsed['series_name'] ?? (($mediaType === 'series' || $mediaType === 'anime') ? $cleanTitle : null));
+        if (!$seriesName) {
+            $folderHint = inferFolderSeriesHint($relativePath, $physicalPath);
+            if ($folderHint !== null) {
+                $seriesName = $folderHint;
+                $mediaType = ($mediaType === 'movie') ? 'series' : $mediaType;
+            }
+        }
+
+        // 5. Playability check before moving/staging
+        $playErr = evaluateMediaPlayability($physicalPath, true);
+        if ($playErr !== null) {
+            archiveEntryToDeleted($db, [
+                'id'          => null,
+                'title'       => $finalTitle,
+                'series_name' => $seriesName,
+                'season'      => $season,
+                'episode'     => $episode,
+                'file_path'   => $physicalPath,
+                'file_size'   => $fileSize > 0 ? $fileSize : (@filesize($physicalPath) ?: 0),
+                'type'        => $mediaType
+            ], $playErr);
+            $unplayable[] = [
+                'filename' => $filename,
+                'error'    => $playErr
+            ];
+            continue;
+        }
+
+        // 6. Safely relocate file onto Second SSD (/mnt/ssd_e/mflix) if not already there
+        $movedToSsd = false;
+        $copiedToSsd = false;
+        if (isSecondSsdMounted() && strpos($physicalPath, MFLIX_SSD_ROOT . '/') !== 0) {
+            $actualSrcSize = @filesize($physicalPath) ?: $fileSize;
+            $destPath = resolveSsdMflixDestination($filename, $seriesName, $relativePath, $actualSrcSize);
+            if ($destPath !== null) {
+                $moveRes = safeMoveFileToSsd($physicalPath, $destPath);
+                if (!empty($moveRes['ok']) && !empty($moveRes['path'])) {
+                    $newPath = $moveRes['path'];
+                    $actLabel = $moveRes['source_deleted'] ? 'Moved' : ($moveRes['action'] === 'reused_existing' ? 'Linked existing' : 'Copied');
+                    $movedLog = $db->prepare("INSERT INTO activity_logs (level, message) VALUES ('info', ?)");
+                    $movedLog->execute(["[Second SSD Move] {$actLabel} {$filename} ({$physicalPath}) -> {$newPath}"]);
+                    $physicalPath = $newPath;
+                    if (!empty($moveRes['source_deleted'])) {
+                        $movedToSsd = true;
+                        $movedCount++;
+                    } elseif ($moveRes['action'] === 'copied') {
+                        $copiedToSsd = true;
+                        $copiedCount++;
+                    }
+                }
+            }
+        }
+
+        // 7. Re-check duplicates at resolved Second SSD destination path
+        $stmtCheckMovie->execute([$physicalPath]);
+        $existingMovie = $stmtCheckMovie->fetch();
+        if ($existingMovie) {
+            $alreadyInLibrary[] = [
+                'id' => $existingMovie['id'],
+                'title' => $existingMovie['title'],
+                'file_path' => $physicalPath
+            ];
+            continue;
+        }
+
+        $stmtCheckQueue->execute([$physicalPath]);
+        $existingQueue = $stmtCheckQueue->fetch();
+        if ($existingQueue && in_array($existingQueue['status'], ['pending', 'reviewing'], true)) {
+            $alreadyInQueue[] = [
+                'id' => $existingQueue['id'],
+                'title' => $existingQueue['title'],
+                'status' => $existingQueue['status'],
+                'file_path' => $physicalPath
+            ];
+            continue;
+        }
+
+        $overview = "Local high-definition media file. Pending manual verification in staging queue.";
         $poster = null;
         $backdrop = null;
 
-        $seriesName = $parsed['series_name'] ?? (($mediaType === 'series' || $mediaType === 'anime') ? $cleanTitle : null);
         $inherited = findSeriesMetadata($db, $seriesName ?: $cleanTitle);
         if ($inherited) {
             if (!empty($inherited['overview'])) $overview = $inherited['overview'];
@@ -797,10 +1474,11 @@ if ($action === 'index_files' || $action === 'manual_index') {
         }
 
         $genres = ($mediaType === 'anime' ? 'Anime' : ($mediaType === 'series' ? 'TV Series' : 'Movie'));
-        $actualSize = $fileSize > 0 ? $fileSize : @filesize($physicalPath);
+        $actualSize = @filesize($physicalPath) ?: ($fileSize > 0 ? $fileSize : 0);
 
+        $db->prepare("DELETE FROM deleted_files WHERE file_path = ?")->execute([$physicalPath]);
         $stmtInsertQueue->execute([
-            $filename, $physicalPath, $finalTitle, $parsedYear, 8.0, $overview, $poster, $backdrop,
+            basename($physicalPath), $physicalPath, $finalTitle, $parsedYear, 8.0, $overview, $poster, $backdrop,
             $genres, null, $mediaType, $season, $episode, $seriesName, $actualSize
         ]);
         $queueId = (int)$db->lastInsertId();
@@ -809,13 +1487,16 @@ if ($action === 'index_files' || $action === 'manual_index') {
             'queue_id' => $queueId,
             'title' => $finalTitle,
             'type' => $mediaType,
+            'series_name' => $seriesName,
             'file_path' => $physicalPath,
+            'moved_to_ssd' => $movedToSsd,
+            'copied_to_ssd' => $copiedToSsd,
             'size' => $actualSize
         ];
     }
 
     if (count($staged) > 0) {
-        $logMsg = "[Staging Queue] Staged " . count($staged) . " video file(s) for manual human verification.";
+        $logMsg = "[Staging Queue] Staged " . count($staged) . " video file(s) ({$movedCount} moved, {$copiedCount} copied to Second SSD) for manual verification.";
         $logStmt = $db->prepare("INSERT INTO activity_logs (level, message) VALUES ('info', ?)");
         $logStmt->execute([$logMsg]);
     }
@@ -824,27 +1505,48 @@ if ($action === 'index_files' || $action === 'manual_index') {
 
     echo json_encode([
         'success' => true,
+        'ssd_mounted' => isSecondSsdMounted(),
         'total_staged' => count($staged),
+        'moved_count' => $movedCount,
+        'copied_count' => $copiedCount,
         'total_queue' => $totalQueue,
         'staged' => $staged,
+        'unplayable' => $unplayable,
         'already_in_library' => $alreadyInLibrary,
         'already_in_queue' => $alreadyInQueue,
-        'not_found' => $notFound
+        'not_found' => $notFound,
+        'skipped_unsupported' => $skippedUnsupported
     ]);
     exit;
 }
 
 if ($action === 'scan') {
-    // Retained for backward-compatibility: runs fast Health Check
-    $health = performDriveHealthCheck($db);
-    echo json_encode([
-        'success' => true,
-        'added' => 0,
-        'removed' => $health['missing_count'],
-        'health_checked' => $health['total_checked'],
-        'wishlist_matched' => 0,
-        'notice' => 'Automatic directory crawl has been replaced with manual file selection.'
-    ]);
+    $cmd = '/usr/bin/python3 ' . escapeshellarg(__DIR__ . '/ssd_crawler.py') . ' --once 2>/dev/null';
+    $out = trim((string)@shell_exec($cmd));
+    $decoded = @json_decode($out, true);
+    if (is_array($decoded) && !empty($decoded['ok'])) {
+        $published = (int)($decoded['crawl']['published'] ?? 0);
+        $removed = (int)($decoded['health']['archived'] ?? 0);
+        $healthy = (int)($decoded['health']['healthy'] ?? 0);
+        echo json_encode([
+            'success' => true,
+            'ok' => true,
+            'added' => $published,
+            'published' => $published,
+            'removed' => $removed,
+            'health_checked' => $healthy,
+            'crawl' => $decoded['crawl'] ?? [],
+            'health' => $decoded['health'] ?? [],
+            'notice' => "Direct scan complete: {$published} new video(s) published live from /mnt/ssd_e/mflix."
+        ]);
+    } else {
+        echo json_encode([
+            'success' => false,
+            'ok' => false,
+            'mounted' => isSecondSsdMounted(),
+            'error' => 'Direct SSD scan returned unexpected output'
+        ]);
+    }
     exit;
 }
 
@@ -945,31 +1647,152 @@ if ($action === 'media_tracks') {
     }
 
 
-    // 2. ffprobe inspection for embedded audio & subtitles
+    // 2. ffprobe inspection for embedded audio, subtitles & video decoder profile
+    $langNameMap = [
+        'eng' => 'English', 'en' => 'English',
+        'hin' => 'Hindi', 'hi' => 'Hindi',
+        'jpn' => 'Japanese', 'ja' => 'Japanese', 'jp' => 'Japanese',
+        'tam' => 'Tamil', 'ta' => 'Tamil',
+        'tel' => 'Telugu', 'te' => 'Telugu',
+        'mal' => 'Malayalam', 'ml' => 'Malayalam',
+        'kan' => 'Kannada', 'kn' => 'Kannada',
+        'ben' => 'Bengali', 'bn' => 'Bengali',
+        'pan' => 'Punjabi', 'pa' => 'Punjabi',
+        'mar' => 'Marathi', 'mr' => 'Marathi',
+        'urd' => 'Urdu', 'ur' => 'Urdu',
+        'spa' => 'Spanish', 'es' => 'Spanish',
+        'fre' => 'French', 'fra' => 'French', 'fr' => 'French',
+        'ger' => 'German', 'deu' => 'German', 'de' => 'German',
+        'kor' => 'Korean', 'ko' => 'Korean',
+        'zho' => 'Chinese', 'chi' => 'Chinese', 'zh' => 'Chinese',
+        'rus' => 'Russian', 'ru' => 'Russian',
+        'ara' => 'Arabic', 'ar' => 'Arabic',
+        'por' => 'Portuguese', 'pt' => 'Portuguese',
+        'ita' => 'Italian', 'it' => 'Italian',
+        'ind' => 'Indonesian', 'id' => 'Indonesian',
+        'tha' => 'Thai', 'th' => 'Thai',
+        'vie' => 'Vietnamese', 'vi' => 'Vietnamese',
+        'tur' => 'Turkish', 'tr' => 'Turkish',
+        'sna' => 'Shona', 'sn' => 'Shona',
+        'nde' => 'Ndebele', 'nd' => 'Ndebele',
+    ];
+    $detectLangName = function (string $code, string $titleTag) use ($langNameMap): string {
+        $c = strtolower(trim($code));
+        if ($c !== '' && $c !== 'und' && isset($langNameMap[$c])) {
+            return $langNameMap[$c];
+        }
+        $t = strtolower($titleTag);
+        foreach (['english', 'hindi', 'japanese', 'tamil', 'telugu', 'korean', 'spanish', 'french', 'german', 'chinese', 'mandarin', 'cantonese', 'arabic', 'russian', 'italian', 'portuguese', 'urdu', 'bengali', 'punjabi', 'malayalam', 'kannada'] as $kw) {
+            if (strpos($t, $kw) !== false) {
+                return ucfirst($kw);
+            }
+        }
+        if ($c !== '' && $c !== 'und') return strtoupper($c);
+        return '';
+    };
+
+    $videoInfo = [
+        'codec' => 'h264',
+        'width' => 0,
+        'height' => 0,
+        'res_label' => 'HD',
+        'pix_fmt' => 'yuv420p',
+        'is_hevc' => false,
+        'is_10bit' => false,
+        'hw_accel' => false,
+        'hls_available' => false,
+        'use_hls' => false,
+        'duration_sec' => 0.0,
+    ];
+    $ctxHealth = stream_context_create(['http' => ['timeout' => 0.4]]);
+    $hwRaw = @file_get_contents('http://127.0.0.1:45457/health', false, $ctxHealth);
+    if ($hwRaw) {
+        $hwJson = @json_decode($hwRaw, true);
+        if (!empty($hwJson['vaapi'])) $videoInfo['hw_accel'] = true;
+        if (!empty($hwJson['hls'])) $videoInfo['hls_available'] = true;
+    } elseif (is_readable('/dev/dri/renderD128') && is_writable('/dev/dri/renderD128')) {
+        $videoInfo['hw_accel'] = true;
+    }
+
+    $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
     $escaped = escapeshellarg($file);
-    $json = shell_exec("ffprobe -v quiet -print_format json -show_streams {$escaped}");
+    $json = shell_exec("ffprobe -v quiet -print_format json -show_format -show_streams {$escaped}");
+    $isBadLevel = false;
+    $isHeAacFirst = false;
+    $firstAudioCodec = 'aac';
     if ($json) {
         $probe = json_decode($json, true);
+        if (!empty($probe['format']['duration'])) {
+            $videoInfo['duration_sec'] = round((float)$probe['format']['duration'], 2);
+        }
         if (!empty($probe['streams'])) {
             $aIdx = 0;
+            $seenVideo = false;
             foreach ($probe['streams'] as $st) {
-                if (($st['codec_type'] ?? '') === 'audio') {
-                    $lang = $st['tags']['language'] ?? 'und';
-                    $title = $st['tags']['title'] ?? ($st['codec_name'] . ' ' . ($st['channel_layout'] ?? ($st['channels'] ?? 2) . 'ch'));
+                $ctype = $st['codec_type'] ?? '';
+                if ($ctype === 'video' && !$seenVideo && ($st['disposition']['attached_pic'] ?? 0) == 0) {
+                    $seenVideo = true;
+                    $vc = strtolower((string)($st['codec_name'] ?? 'h264'));
+                    $vw = (int)($st['width'] ?? 0);
+                    $vh = (int)($st['height'] ?? 0);
+                    $vp = strtolower((string)($st['pix_fmt'] ?? 'yuv420p'));
+                    $vl = (int)($st['level'] ?? 40);
+                    $resLbl = 'HD';
+                    if ($vw >= 3800 || $vh >= 2100) $resLbl = '4K';
+                    elseif ($vw >= 1800 || $vh >= 1000) $resLbl = '1080p';
+                    elseif ($vw >= 1200 || $vh >= 700) $resLbl = '720p';
+                    elseif ($vh > 0) $resLbl = $vh . 'p';
+                    $videoInfo['codec'] = $vc;
+                    $videoInfo['width'] = $vw;
+                    $videoInfo['height'] = $vh;
+                    $videoInfo['res_label'] = $resLbl;
+                    $videoInfo['pix_fmt'] = $vp;
+                    $videoInfo['is_hevc'] = ($vc === 'hevc');
+                    $videoInfo['is_10bit'] = (strpos($vp, '10') !== false || strpos(strtolower((string)($st['profile'] ?? '')), '10') !== false);
+                    $isBadLevel = ($vc === 'h264' && ($vw > 1280 || $vh > 720) && $vl > 0 && $vl < 40);
+                } elseif ($ctype === 'audio') {
+                    $lang = strtolower((string)($st['tags']['language'] ?? 'und'));
+                    $titleTag = trim((string)($st['tags']['title'] ?? ''));
+                    $codec = strtoupper((string)($st['codec_name'] ?? 'AAC'));
+                    $aProf = strtolower((string)($st['profile'] ?? ''));
+                    if ($aIdx === 0) {
+                        $firstAudioCodec = strtolower($codec);
+                        if ($firstAudioCodec === 'aac' && strpos($aProf, 'he-aac') !== false) {
+                            $isHeAacFirst = true;
+                        }
+                    }
+                    $channels = (int)($st['channels'] ?? 2);
+                    $chStr = ($channels >= 8) ? '7.1' : (($channels >= 6) ? '5.1' : (($channels === 1) ? '1.0' : '2.0'));
+                    $langName = $detectLangName($lang, $titleTag);
+                    $isDefault = !empty($st['disposition']['default']);
+
+                    $shortName = $langName !== '' ? $langName : ($titleTag !== '' ? $titleTag : ("Audio " . ($aIdx + 1)));
+                    $fullLabel = $shortName;
+                    if ($titleTag !== '' && stripos($titleTag, $shortName) === false && strlen($titleTag) <= 28) {
+                        $fullLabel .= " · {$titleTag}";
+                    }
+                    $fullLabel .= " ({$codec} {$chStr})";
+
                     $audioTracks[] = [
                         'index' => $aIdx,
-                        'codec' => $st['codec_name'] ?? 'audio',
-                        'label' => "Track " . ($aIdx + 1) . ": " . strtoupper($lang) . " (" . $title . ")",
-                        'lang' => $lang
+                        'codec' => strtolower($codec),
+                        'channels' => $channels,
+                        'channel_str' => $chStr,
+                        'lang' => $lang,
+                        'lang_name' => $langName ?: $shortName,
+                        'short_label' => $shortName,
+                        'label' => $fullLabel,
+                        'is_default' => $isDefault,
                     ];
                     $aIdx++;
-                } elseif (($st['codec_type'] ?? '') === 'subtitle') {
+                } elseif ($ctype === 'subtitle') {
                     $sIdx = $st['index'];
-                    $lang = $st['tags']['language'] ?? 'und';
-                    $title = $st['tags']['title'] ?? ($st['codec_name'] ?? 'Subtitle');
+                    $lang = strtolower((string)($st['tags']['language'] ?? 'und'));
+                    $title = trim((string)($st['tags']['title'] ?? ($st['codec_name'] ?? 'Subtitle')));
+                    $langName = $detectLangName($lang, $title) ?: strtoupper($lang);
                     $subtitleTracks[] = [
                         'id' => 'emb_' . $sIdx,
-                        'label' => "Embedded " . strtoupper($lang) . " (" . $title . ")",
+                        'label' => $langName . ($title && stripos($title, $langName) === false ? " ({$title})" : ""),
                         'lang' => $lang,
                         'type' => 'embedded'
                     ];
@@ -978,13 +1801,33 @@ if ($action === 'media_tracks') {
         }
     }
 
+    // Recommend On-Demand VAAPI HLS for HEVC/MKV/10-bit/HE-AAC/L3.1 streams so full duration & instant seeking work cleanly
+    $canDirectNative = in_array($ext, ['mp4', 'webm'], true)
+        && in_array($videoInfo['codec'], ['h264', 'vp9', 'av1'], true)
+        && in_array($firstAudioCodec, ['aac', 'mp3', 'opus', 'flac', 'vorbis'], true)
+        && !$videoInfo['is_10bit']
+        && !$isBadLevel
+        && !$isHeAacFirst;
+    $videoInfo['use_hls'] = $videoInfo['hls_available'] && !$canDirectNative;
+
     if (empty($audioTracks)) {
-        $audioTracks[] = ['index' => 0, 'codec' => 'auto', 'label' => 'Track 1 (Default Audio)', 'lang' => 'und'];
+        $audioTracks[] = [
+            'index' => 0,
+            'codec' => 'auto',
+            'channels' => 2,
+            'channel_str' => '2.0',
+            'lang' => 'und',
+            'lang_name' => 'Default Audio',
+            'short_label' => 'Default',
+            'label' => 'Track 1 · Default Audio',
+            'is_default' => true,
+        ];
     }
 
     echo json_encode([
         'audio_tracks' => $audioTracks,
-        'subtitle_tracks' => $subtitleTracks
+        'subtitle_tracks' => $subtitleTracks,
+        'video_info' => $videoInfo,
     ]);
     exit;
 }
@@ -1031,61 +1874,94 @@ if ($action === 'progress') {
 }
 
 if ($action === 'set_watch_state') {
-    $id = (int)($_POST['id'] ?? $_GET['id'] ?? 0);
-    if (!$id) {
-        $data = json_decode(file_get_contents('php://input'), true);
-        $id = (int)($data['id'] ?? 0);
-        $state = $data['state'] ?? 'watched';
-        $device_id = $data['device_id'] ?? 'default';
-    } else {
-        $state = $_POST['state'] ?? $_GET['state'] ?? 'watched';
-        $device_id = $_POST['device_id'] ?? $_GET['device_id'] ?? 'default';
-    }
+    $raw = file_get_contents('php://input');
+    $data = json_decode($raw, true) ?: [];
+    
+    $id = (int)($data['id'] ?? $data['movie_id'] ?? $_POST['id'] ?? $_POST['movie_id'] ?? $_GET['id'] ?? $_GET['movie_id'] ?? 0);
+    $state = $data['state'] ?? $_POST['state'] ?? $_GET['state'] ?? 'watched';
+    $device_id = $data['device_id'] ?? $_POST['device_id'] ?? $_GET['device_id'] ?? 'default';
+    $allEpisodes = !empty($data['all_episodes']) || !empty($_POST['all_episodes']) || !empty($_GET['all_episodes']);
+    $seriesName = $data['series_name'] ?? $_POST['series_name'] ?? $_GET['series_name'] ?? null;
 
-    if ($id <= 0) {
+    if ($id <= 0 && empty($seriesName)) {
         http_response_code(400);
-        echo json_encode(['error' => 'Valid movie id required']);
+        echo json_encode(['error' => 'Valid movie id or series name required']);
         exit;
     }
 
-    if ($state === 'unwatched') {
-        $del = $db->prepare("DELETE FROM watch_progress WHERE movie_id = ?");
-        $del->execute([$id]);
-        echo json_encode(['ok' => true, 'watch_state' => 'unwatched', 'position' => 0, 'progress_pct' => 0]);
-        exit;
+    $targets = [];
+    if (!empty($seriesName)) {
+        $stmtS = $db->prepare("SELECT id, runtime FROM movies WHERE series_name = ? OR title LIKE ?");
+        $stmtS->execute([$seriesName, '%' . $seriesName . '%']);
+        $targets = $stmtS->fetchAll();
+    } elseif ($allEpisodes && $id > 0) {
+        $stmtS = $db->prepare("SELECT series_name FROM movies WHERE id = ?");
+        $stmtS->execute([$id]);
+        $sName = $stmtS->fetchColumn();
+        if (!empty($sName)) {
+            $stmtAll = $db->prepare("SELECT id, runtime FROM movies WHERE series_name = ?");
+            $stmtAll->execute([$sName]);
+            $targets = $stmtAll->fetchAll();
+        } else {
+            $stmtSingle = $db->prepare("SELECT id, runtime FROM movies WHERE id = ?");
+            $stmtSingle->execute([$id]);
+            $targets = $stmtSingle->fetchAll();
+        }
     } else {
-        // Watched
-        $mStmt = $db->prepare("SELECT runtime FROM movies WHERE id = ?");
-        $mStmt->execute([$id]);
-        $mRow = $mStmt->fetch();
-        $runtimeSec = ((float)($mRow['runtime'] ?? 0)) * 60;
-        $duration = $runtimeSec > 0 ? $runtimeSec : 3600;
+        $stmtSingle = $db->prepare("SELECT id, runtime FROM movies WHERE id = ?");
+        $stmtSingle->execute([$id]);
+        $targets = $stmtSingle->fetchAll();
+    }
 
-        $pStmt = $db->prepare("SELECT duration FROM watch_progress WHERE movie_id = ? AND duration > 0 LIMIT 1");
-        $pStmt->execute([$id]);
-        $exist = $pStmt->fetch();
-        if ($exist && (float)$exist['duration'] > 0) {
-            $duration = (float)$exist['duration'];
-        }
-
-        $position = $duration;
-
-        $saveStmt = $db->prepare("
-            INSERT INTO watch_progress (movie_id, device_id, position, duration, updated_at)
-            VALUES (?, ?, ?, ?, datetime('now'))
-            ON CONFLICT(movie_id, device_id) DO UPDATE SET
-                position = excluded.position,
-                duration = excluded.duration,
-                updated_at = excluded.updated_at
-        ");
-        $saveStmt->execute([$id, $device_id, $position, $duration]);
-        if ($device_id !== 'default') {
-            $saveStmt->execute([$id, 'default', $position, $duration]);
-        }
-
-        echo json_encode(['ok' => true, 'watch_state' => 'watched', 'position' => $position, 'progress_pct' => 100]);
+    if (empty($targets)) {
+        http_response_code(404);
+        echo json_encode(['error' => 'No media items found']);
         exit;
     }
+
+    $delStmt = $db->prepare("DELETE FROM watch_progress WHERE movie_id = ?");
+    $pStmt = $db->prepare("SELECT duration FROM watch_progress WHERE movie_id = ? AND duration > 0 LIMIT 1");
+    $saveStmt = $db->prepare("
+        INSERT INTO watch_progress (movie_id, device_id, position, duration, updated_at)
+        VALUES (?, ?, ?, ?, datetime('now'))
+        ON CONFLICT(movie_id, device_id) DO UPDATE SET
+            position = excluded.position,
+            duration = excluded.duration,
+            updated_at = excluded.updated_at
+    ");
+
+    foreach ($targets as $t) {
+        $mid = (int)$t['id'];
+        if ($state === 'unwatched') {
+            $delStmt->execute([$mid]);
+        } else {
+            // Watched
+            $runtimeSec = ((float)($t['runtime'] ?? 0)) * 60;
+            $duration = $runtimeSec > 0 ? $runtimeSec : 3600;
+            
+            $pStmt->execute([$mid]);
+            $exist = $pStmt->fetch();
+            if ($exist && (float)$exist['duration'] > 0) {
+                $duration = (float)$exist['duration'];
+            }
+            $position = $duration;
+
+            $saveStmt->execute([$mid, $device_id, $position, $duration]);
+            if ($device_id !== 'default') {
+                $saveStmt->execute([$mid, 'default', $position, $duration]);
+            }
+        }
+    }
+
+    echo json_encode([
+        'ok' => true,
+        'success' => true,
+        'watch_state' => $state,
+        'updated_count' => count($targets),
+        'position' => $state === 'watched' ? 100 : 0,
+        'progress_pct' => $state === 'watched' ? 100 : 0
+    ]);
+    exit;
 }
 
 if ($action === 'continue') {
@@ -1233,9 +2109,14 @@ if ($action === 'get_queue') {
     $allItems = $stmt->fetchAll();
     $validItems = [];
     $missingIds = [];
+    $ssdMountedNow = isSecondSsdMounted();
     foreach ($allItems as $item) {
-        if (!empty($item['file_path']) && file_exists($item['file_path'])) {
+        $qPath = $item['file_path'] ?? '';
+        if ($qPath !== '' && file_exists($qPath)) {
             $validItems[] = $item;
+        } elseif (!$ssdMountedNow && strpos($qPath, MFLIX_SSD_MOUNT . '/') === 0) {
+            // Preserve Second SSD queue entries when SSD is temporarily unmounted
+            continue;
         } else {
             $missingIds[] = (int)$item['id'];
         }
@@ -1246,6 +2127,7 @@ if ($action === 'get_queue') {
     }
     echo json_encode([
         'success' => true,
+        'ssd_mounted' => $ssdMountedNow,
         'count' => count($validItems),
         'items' => $validItems
     ]);
@@ -1263,6 +2145,11 @@ if ($action === 'get_queue_item') {
         exit;
     }
     if (!empty($item['file_path']) && !file_exists($item['file_path'])) {
+        if (!isSecondSsdMounted() && strpos($item['file_path'], MFLIX_SSD_MOUNT . '/') === 0) {
+            http_response_code(503);
+            echo json_encode(['error' => 'Second SSD (/mnt/ssd_e) is currently unmounted']);
+            exit;
+        }
         $del = $db->prepare("DELETE FROM import_queue WHERE id = ?");
         $del->execute([$id]);
         http_response_code(404);
@@ -1348,6 +2235,20 @@ if ($action === 'update_queue_item') {
         }
     }
 
+    $editSeries = trim($input['series_name'] ?? '');
+    if ($editSeries) {
+        $cleanEditSeries = trim(preg_replace('/\s+(?:\d+(?:st|nd|rd|th)?\s*season|season\s*\d+|s\d+|\d+v\d+|v\d+|adn|cf\-b)\b.*$/i', '', $editSeries));
+        if ($cleanEditSeries && strlen($cleanEditSeries) >= 2) {
+            $editSeries = $cleanEditSeries;
+        }
+        $stmtCanonE = $db->prepare("SELECT series_name FROM movies WHERE LOWER(TRIM(series_name)) = LOWER(?) LIMIT 1");
+        $stmtCanonE->execute([$editSeries]);
+        $canonNameE = $stmtCanonE->fetchColumn();
+        if ($canonNameE) $editSeries = $canonNameE;
+    } else {
+        $editSeries = null;
+    }
+
     $stmt = $db->prepare("
         UPDATE import_queue SET
             title = ?,
@@ -1370,7 +2271,7 @@ if ($action === 'update_queue_item') {
     $stmt->execute([
         $input['title'] ?? 'Untitled',
         $input['type'] ?? 'movie',
-        $input['series_name'] ?? null,
+        $editSeries,
         (int)($input['season'] ?? 1),
         isset($input['episode']) && $input['episode'] !== '' ? (int)$input['episode'] : null,
         $input['episode_title'] ?? null,
@@ -1429,11 +2330,36 @@ if ($action === 'approve_queue_item') {
     $season = isset($input['season']) && $input['season'] !== '' ? (int)$input['season'] : $item['season'];
     $episode = isset($input['episode']) && $input['episode'] !== '' ? (int)$input['episode'] : $item['episode'];
     $seriesName = isset($input['series_name']) && trim($input['series_name']) !== '' ? trim($input['series_name']) : null;
+    if ($seriesName) {
+        // Strip trailing season/version/specs from seriesName
+        $cleanSeries = trim(preg_replace('/\s+(?:\d+(?:st|nd|rd|th)?\s*season|season\s*\d+|s\d+|\d+v\d+|v\d+|adn|cf\-b)\b.*$/i', '', $seriesName));
+        if ($cleanSeries && strlen($cleanSeries) >= 2) {
+            $seriesName = $cleanSeries;
+        }
+
+        // Canonicalize against existing series in movies or approved queue (case-insensitive)
+        $stmtCanon = $db->prepare("SELECT series_name FROM movies WHERE LOWER(TRIM(series_name)) = LOWER(?) LIMIT 1");
+        $stmtCanon->execute([$seriesName]);
+        $existingCanon = $stmtCanon->fetchColumn();
+        if ($existingCanon) {
+            $seriesName = $existingCanon;
+        } else {
+            $stmtCanonQ = $db->prepare("SELECT series_name FROM import_queue WHERE LOWER(TRIM(series_name)) = LOWER(?) AND status = 'approved' LIMIT 1");
+            $stmtCanonQ->execute([$seriesName]);
+            $existingCanonQ = $stmtCanonQ->fetchColumn();
+            if ($existingCanonQ) {
+                $seriesName = $existingCanonQ;
+            }
+        }
+    }
     $overview = isset($input['overview']) && trim($input['overview']) !== '' ? trim($input['overview']) : ($item['overview'] ?? 'Verified MFlix media entry.');
 
     $userTitle = isset($input['title']) ? trim($input['title']) : '';
     if ($userTitle !== '') {
         $finalTitle = $userTitle;
+        if ($seriesName && ($type === 'series' || $type === 'anime') && !empty($input['series_name'])) {
+            $finalTitle = preg_replace('/^' . preg_quote($input['series_name'], '/') . '/i', $seriesName, $finalTitle);
+        }
     } else {
         $finalTitle = $item['title'];
         if (($type === 'series' || $type === 'anime') && $seriesName) {
@@ -1601,6 +2527,83 @@ if ($action === 'approve_all_queue') {
     exit;
 }
 
+if ($action === 'send_to_queue' || $action === 'return_to_queue') {
+    $input = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+    $movieId = (int)($input['id'] ?? $_GET['id'] ?? 0);
+    $allEpisodes = !empty($input['all_episodes']);
+
+    if (!$movieId) {
+        http_response_code(400);
+        echo json_encode(['error' => 'Movie ID required']);
+        exit;
+    }
+
+    $stmt = $db->prepare("SELECT * FROM movies WHERE id = ?");
+    $stmt->execute([$movieId]);
+    $movie = $stmt->fetch();
+    if (!$movie) {
+        http_response_code(404);
+        echo json_encode(['error' => 'Media not found in catalog']);
+        exit;
+    }
+
+    $moviesToMove = [$movie];
+    if ($allEpisodes && !empty($movie['series_name'])) {
+        $stmtSeries = $db->prepare("SELECT * FROM movies WHERE LOWER(series_name) = LOWER(?) AND id != ?");
+        $stmtSeries->execute([$movie['series_name'], $movieId]);
+        $otherEps = $stmtSeries->fetchAll();
+        $moviesToMove = array_merge($moviesToMove, $otherEps);
+    }
+
+    $queueIds = [];
+    $stmtDeleteOldQ = $db->prepare("DELETE FROM import_queue WHERE file_path = ?");
+    $stmtInsertQueue = $db->prepare("
+        INSERT INTO import_queue (
+            filename, file_path, title, year, rating, overview, poster_path, backdrop_path, genres, runtime, type, season, episode, series_name, episode_title, file_size, status, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'reviewing', datetime('now'), datetime('now'))
+    ");
+    $stmtDeleteMovie = $db->prepare("DELETE FROM movies WHERE id = ?");
+    $stmtDeleteProgress = $db->prepare("DELETE FROM watch_progress WHERE movie_id = ?");
+
+    foreach ($moviesToMove as $m) {
+        $filename = basename($m['file_path'] ?: $m['title']);
+        $stmtDeleteOldQ->execute([$m['file_path']]);
+        $stmtInsertQueue->execute([
+            $filename,
+            $m['file_path'],
+            $m['title'],
+            $m['year'],
+            $m['rating'],
+            $m['overview'],
+            $m['poster_path'],
+            $m['backdrop_path'],
+            $m['genres'],
+            $m['runtime'],
+            $m['type'],
+            $m['season'],
+            $m['episode'],
+            $m['series_name'],
+            $m['episode_title'],
+            $m['file_size']
+        ]);
+        $queueIds[] = (int)$db->lastInsertId();
+        $stmtDeleteMovie->execute([$m['id']]);
+        $stmtDeleteProgress->execute([$m['id']]);
+    }
+
+    $count = count($moviesToMove);
+    $logMsg = "[Catalog -> Queue] Sent {$count} media item(s) ('{$movie['title']}') back to Review Queue.";
+    $stmtLog = $db->prepare("INSERT INTO activity_logs (level, message) VALUES ('info', ?)");
+    $stmtLog->execute([$logMsg]);
+
+    echo json_encode([
+        'success' => true,
+        'moved_count' => $count,
+        'first_queue_id' => $queueIds[0] ?? null
+    ]);
+    exit;
+}
+
 if ($action === 'delete_queue_item') {
     $id = (int)($_POST['id'] ?? $_GET['id'] ?? 0);
     if (!$id) {
@@ -1707,44 +2710,81 @@ if ($action === 'get_series_episodes' || $action === 'get_episodes') {
 
     $cleanSeries = trim(preg_replace('/(NKIRI|S\d+E\d+|Season \d+|\(.*\))/i', '', $seriesName));
 
-    $stmt = $db->prepare("
-        SELECT m.id, m.title, m.year, m.rating, m.overview, m.poster_path, m.backdrop_path, m.type, m.season, m.episode, m.series_name, m.episode_title, m.file_path, m.file_size, m.added_at,
+    // Prefer exact folder-first series_name match so unrelated series never mix
+    $stmtExact = $db->prepare("
+        SELECT m.id, m.title, m.year, m.rating, m.overview, m.poster_path, m.backdrop_path, m.runtime, m.type, m.season, m.episode, m.series_name, m.episode_title, m.file_path, m.file_size, m.added_at,
                COALESCE(p.position, p_def.position, 0) as position,
                COALESCE(p.duration, p_def.duration, 0) as duration
         FROM movies m
         LEFT JOIN watch_progress p ON m.id = p.movie_id AND p.device_id = ?
         LEFT JOIN watch_progress p_def ON m.id = p_def.movie_id AND p_def.device_id = 'default'
-        WHERE m.series_name = ?
-           OR (m.type IN ('series', 'anime') AND m.title LIKE ?)
-           OR (m.series_name IS NOT NULL AND m.series_name LIKE ?)
-           OR LOWER(m.title) LIKE ?
-        ORDER BY CASE WHEN m.season IS NULL THEN 1 ELSE m.season END ASC, CASE WHEN m.episode IS NULL THEN 1 ELSE m.episode END ASC, m.id ASC
+        WHERE LOWER(TRIM(COALESCE(m.series_name, ''))) = LOWER(TRIM(?))
+        ORDER BY COALESCE(m.season, 1) ASC, COALESCE(m.episode, 0) ASC, m.id ASC
     ");
-    $stmt->execute([
-        $device_id,
-        $seriesName,
-        '%' . $cleanSeries . '%',
-        '%' . $cleanSeries . '%',
-        '%' . strtolower($cleanSeries) . '%'
-    ]);
-    $episodes = $stmt->fetchAll();
+    $stmtExact->execute([$device_id, $seriesName]);
+    $rawEpisodes = $stmtExact->fetchAll();
 
-    // Group by Season
+    if (empty($rawEpisodes)) {
+        $stmt = $db->prepare("
+            SELECT m.id, m.title, m.year, m.rating, m.overview, m.poster_path, m.backdrop_path, m.runtime, m.type, m.season, m.episode, m.series_name, m.episode_title, m.file_path, m.file_size, m.added_at,
+                   COALESCE(p.position, p_def.position, 0) as position,
+                   COALESCE(p.duration, p_def.duration, 0) as duration
+            FROM movies m
+            LEFT JOIN watch_progress p ON m.id = p.movie_id AND p.device_id = ?
+            LEFT JOIN watch_progress p_def ON m.id = p_def.movie_id AND p_def.device_id = 'default'
+            WHERE (m.type IN ('series', 'anime') AND m.title LIKE ?)
+               OR (m.series_name IS NOT NULL AND m.series_name LIKE ?)
+            ORDER BY COALESCE(m.season, 1) ASC, COALESCE(m.episode, 0) ASC, m.id ASC
+        ");
+        $stmt->execute([
+            $device_id,
+            '%' . $cleanSeries . '%',
+            '%' . $cleanSeries . '%',
+        ]);
+        $rawEpisodes = $stmt->fetchAll();
+    }
+
+    // Filter playable files, normalize thumb.php paths, and group by Season
+    $episodes = [];
     $seasons = [];
-    foreach ($episodes as &$ep) {
+    foreach ($rawEpisodes as $ep) {
+        if (!empty($ep['file_path']) && !file_exists($ep['file_path'])) {
+            continue;
+        }
         $pos = (float)($ep['position'] ?? 0);
         $dur = (float)($ep['duration'] ?? 0);
         $isWatched = ($dur > 0 && ($pos >= ($dur * 0.9) || $pos >= ($dur - 60)));
         $ep['watch_state'] = $isWatched ? 'watched' : ($pos > 30 ? 'in_progress' : 'unwatched');
         $ep['progress_pct'] = ($dur > 0) ? min(100, round(($pos / $dur) * 100)) : 0;
 
+        if (empty($ep['poster_path']) || strpos($ep['poster_path'], 'http') !== 0) {
+            $rawPoster = (string)($ep['poster_path'] ?? '');
+            if ($rawPoster !== '' && is_file($rawPoster)) {
+                $v = (int)@filemtime($rawPoster);
+            } else {
+                $p = __DIR__ . '/thumbnails/' . $ep['id'] . '_poster.jpg';
+                $v = file_exists($p) ? (int)@filemtime($p) : 1;
+            }
+            $ep['poster_path'] = 'thumb.php?id=' . $ep['id'] . '&type=poster&v=' . $v;
+        }
+        if (empty($ep['backdrop_path']) || strpos($ep['backdrop_path'], 'http') !== 0) {
+            $rawBack = (string)($ep['backdrop_path'] ?? '');
+            if ($rawBack !== '' && is_file($rawBack)) {
+                $v = (int)@filemtime($rawBack);
+            } else {
+                $b = __DIR__ . '/thumbnails/' . $ep['id'] . '_backdrop.jpg';
+                $v = file_exists($b) ? (int)@filemtime($b) : 1;
+            }
+            $ep['backdrop_path'] = 'thumb.php?id=' . $ep['id'] . '&type=backdrop&v=' . $v;
+        }
+
+        $episodes[] = $ep;
         $s = $ep['season'] ? (int)$ep['season'] : 1;
         if (!isset($seasons[$s])) {
             $seasons[$s] = [];
         }
         $seasons[$s][] = $ep;
     }
-    unset($ep);
 
     echo json_encode([
         'success' => true,
@@ -1814,15 +2854,18 @@ if ($action === 'get_existing_series' || $action === 'existing_series') {
         if (preg_match('/(?:720p|1080p|360p|480p|x264|x265|SubsPlease|Erai\-raws|AnimePahe|\.mkv|\.mp4|\.avi)\b/i', $name)) {
             continue;
         }
-        $key = strtolower($name);
+        $cleanName = trim(preg_replace('/\s+(?:\d+(?:st|nd|rd|th)?\s*season|season\s*\d+|s\d+|\d+v\d+|v\d+|adn|cf\-b)\b.*$/i', '', $name));
+        $key = strtolower($cleanName ?: $name);
+        $s['series_name'] = $cleanName ?: $name;
+
         if (!isset($merged[$key])) {
             $merged[$key] = $s;
         } else {
             // Keep the better-cased series name (e.g. "One Piece" over "one piece")
-            if (preg_match('/[A-Z]/', $name) && !preg_match('/[A-Z]/', $merged[$key]['series_name'])) {
-                $merged[$key]['series_name'] = $name;
+            if (preg_match('/[A-Z]/', $cleanName) && !preg_match('/[A-Z]/', $merged[$key]['series_name'])) {
+                $merged[$key]['series_name'] = $cleanName;
             }
-            $merged[$key]['total_episodes'] = max((int)$merged[$key]['total_episodes'], (int)$s['total_episodes']);
+            $merged[$key]['total_episodes'] += (int)$s['total_episodes'];
             $merged[$key]['max_episode'] = max((int)$merged[$key]['max_episode'], (int)$s['max_episode']);
             if ((empty($merged[$key]['overview']) || strpos($merged[$key]['overview'], 'Local high-definition') !== false) && !empty($s['overview']) && strpos($s['overview'], 'Local high-definition') === false) {
                 $merged[$key]['overview'] = $s['overview'];
@@ -1845,6 +2888,22 @@ if ($action === 'get_existing_series' || $action === 'existing_series') {
         'success' => true,
         'series' => $finalSeries
     ]);
+    exit;
+}
+
+if ($action === 'crawl_second_ssd') {
+    $cmd = '/usr/bin/python3 ' . escapeshellarg(__DIR__ . '/ssd_crawler.py') . ' --once 2>/dev/null';
+    $out = trim((string)@shell_exec($cmd));
+    $decoded = @json_decode($out, true);
+    if (is_array($decoded)) {
+        echo json_encode($decoded);
+    } else {
+        echo json_encode([
+            'ok' => false,
+            'mounted' => isSecondSsdMounted(),
+            'error' => 'Crawler returned unexpected output'
+        ]);
+    }
     exit;
 }
 
