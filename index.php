@@ -9,6 +9,7 @@ require_once 'db.php';
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>MFlix • Offline Cinema & Media Haven</title>
     <link rel="icon" type="image/png" href="logo.png">
+    <script src="assets/hls.min.js"></script>
     <style>
         :root {
             /* ── Modern Frosted Glass Light Theme ── */
@@ -424,10 +425,10 @@ require_once 'db.php';
             border-radius: var(--radius-lg);
             overflow: hidden;
             margin-bottom: 2.2rem;
-            min-height: 380px;
+            min-height: 385px;
             display: flex;
             align-items: flex-end;
-            box-shadow: 0 16px 40px -10px rgba(0, 0, 0, 0.15);
+            box-shadow: 0 16px 40px -10px rgba(0, 0, 0, 0.2);
             background: #0f172a;
         }
         .hero-backdrop {
@@ -436,22 +437,26 @@ require_once 'db.php';
             background-size: cover;
             background-position: center;
             transform: scale(1.02);
-            transition: transform 0.6s ease;
+            transition: opacity 0.8s cubic-bezier(0.4, 0, 0.2, 1), transform 1.2s ease;
+            will-change: opacity, transform;
         }
         .catalog-hero-spotlight:hover .hero-backdrop {
-            transform: scale(1.05);
+            transform: scale(1.04);
         }
         .hero-gradient-overlay {
             position: absolute;
             inset: 0;
+            z-index: 2;
             background: linear-gradient(0deg, rgba(7, 10, 18, 0.95) 0%, rgba(7, 10, 18, 0.65) 50%, rgba(7, 10, 18, 0.25) 100%),
-                        linear-gradient(90deg, rgba(7, 10, 18, 0.9) 0%, rgba(7, 10, 18, 0.5) 60%, transparent 100%);
+                        linear-gradient(90deg, rgba(7, 10, 18, 0.92) 0%, rgba(7, 10, 18, 0.55) 60%, transparent 100%);
+            pointer-events: none;
         }
         .hero-content {
             position: relative;
             z-index: 10;
             padding: 2.5rem;
             max-width: 750px;
+            transition: opacity 0.25s ease-out, transform 0.25s ease-out;
         }
         .hero-badge {
             display: inline-flex;
@@ -515,6 +520,277 @@ require_once 'db.php';
         .btn-hero-details:hover {
             background: rgba(255, 255, 255, 0.25);
             transform: translateY(-1px);
+        }
+        /* Spotlight Indicators */
+        .hero-dots-container {
+            position: absolute;
+            bottom: 1.6rem;
+            right: 2.2rem;
+            z-index: 20;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            padding: 6px 14px;
+            border-radius: 9999px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+        }
+        .hero-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: rgba(255, 255, 255, 0.35);
+            border: none;
+            padding: 0;
+            cursor: pointer;
+            transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .hero-dot:hover {
+            background: rgba(255, 255, 255, 0.85);
+        }
+        .hero-dot.active {
+            width: 26px;
+            background: #e11d48;
+            box-shadow: 0 0 10px rgba(225, 29, 72, 0.7);
+        }
+        /* Card Return to Review Buttons */
+        .card-return-btn {
+            position: absolute;
+            bottom: 8px;
+            right: 8px;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(6px);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            color: #fda4af;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity 0.2s ease, transform 0.2s ease, background 0.2s ease;
+            z-index: 5;
+        }
+        .media-card:hover .card-return-btn {
+            opacity: 1;
+        }
+        .card-return-btn:hover {
+            background: #e11d48;
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        .ep-row-return-btn, .ep-card-return-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(225, 29, 72, 0.12);
+            border: 1px solid rgba(225, 29, 72, 0.25);
+            color: #fda4af;
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            transition: var(--transition-fast);
+        }
+        .ep-row-return-btn {
+            padding: 6px 10px;
+            margin-left: 6px;
+        }
+        .ep-row-return-btn:hover, .ep-card-return-btn:hover {
+            background: #e11d48;
+            color: #ffffff;
+        }
+        .ep-card-return-btn {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            opacity: 0;
+            z-index: 4;
+        }
+        .episode-card:hover .ep-card-return-btn {
+            opacity: 1;
+        }
+
+        /* ── Watched Indicators & Progress Bars ── */
+        .card-badges-left {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            z-index: 4;
+            align-items: flex-start;
+        }
+        .card-badge-watched {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            font-size: 0.62rem;
+            font-weight: 800;
+            padding: 2px 7px;
+            border-radius: var(--radius-full);
+            background: rgba(16, 185, 129, 0.95);
+            color: #ffffff;
+            box-shadow: 0 2px 8px rgba(16, 185, 129, 0.45);
+            letter-spacing: 0.02em;
+        }
+        .card-badge-progress {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            font-size: 0.62rem;
+            font-weight: 800;
+            padding: 2px 7px;
+            border-radius: var(--radius-full);
+            background: rgba(15, 23, 42, 0.85);
+            color: #38bdf8;
+            border: 1px solid rgba(56, 189, 248, 0.4);
+            backdrop-filter: blur(6px);
+        }
+        .card-progress-track {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: rgba(0, 0, 0, 0.6);
+            z-index: 4;
+        }
+        .card-progress-fill {
+            height: 100%;
+            background: #e11d48;
+            transition: width 0.3s ease;
+        }
+        .card-progress-fill.complete {
+            background: #10b981;
+        }
+        .card-watch-toggle-btn {
+            position: absolute;
+            bottom: 8px;
+            left: 8px;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(6px);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            color: #cbd5e1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity 0.2s ease, transform 0.2s ease, background 0.2s ease;
+            z-index: 5;
+        }
+        .media-card:hover .card-watch-toggle-btn {
+            opacity: 1;
+        }
+        .card-watch-toggle-btn.is-watched {
+            opacity: 1;
+            background: rgba(16, 185, 129, 0.9);
+            border-color: rgba(16, 185, 129, 1);
+            color: #ffffff;
+        }
+        .card-watch-toggle-btn:hover {
+            transform: scale(1.12);
+            background: #10b981;
+            color: #ffffff;
+            border-color: #10b981;
+        }
+        .meta-pill-watched {
+            background: rgba(16, 185, 129, 0.2) !important;
+            color: #34d399 !important;
+            border: 1px solid rgba(16, 185, 129, 0.4) !important;
+            font-weight: 800 !important;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .btn-watch-toggle-pill.is-watched {
+            background: rgba(16, 185, 129, 0.22);
+            color: #34d399;
+            border-color: rgba(16, 185, 129, 0.45);
+        }
+        .ep-watched-overlay-badge {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            background: rgba(16, 185, 129, 0.92);
+            color: #ffffff;
+            font-size: 0.65rem;
+            font-weight: 800;
+            padding: 2px 7px;
+            border-radius: var(--radius-full);
+            z-index: 4;
+            box-shadow: 0 2px 8px rgba(16, 185, 129, 0.45);
+        }
+        .ep-row-watch-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 5px 9px;
+            border-radius: var(--radius-sm);
+            font-size: 0.75rem;
+            font-weight: 700;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: var(--text-light);
+            cursor: pointer;
+            transition: var(--transition-fast);
+            margin-right: 6px;
+        }
+        .ep-row-watch-btn.is-watched {
+            background: rgba(16, 185, 129, 0.18);
+            border-color: rgba(16, 185, 129, 0.4);
+            color: #34d399;
+        }
+        .ep-row-watch-btn:hover {
+            background: rgba(16, 185, 129, 0.3);
+            color: #ffffff;
+            border-color: #10b981;
+        }
+        .ep-card-watch-toggle-btn {
+            position: absolute;
+            bottom: 8px;
+            left: 8px;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(4px);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            color: #cbd5e1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            opacity: 0;
+            transition: all 0.2s ease;
+            z-index: 4;
+        }
+        .episode-card:hover .ep-card-watch-toggle-btn {
+            opacity: 1;
+        }
+        .ep-card-watch-toggle-btn.is-watched {
+            opacity: 1;
+            background: #10b981;
+            color: #ffffff;
+        }
+        .ep-card-watch-toggle-btn:hover {
+            transform: scale(1.15);
+            background: #10b981;
+            color: #ffffff;
         }
 
         /* ── Main Container & Views ── */
@@ -582,6 +858,70 @@ require_once 'db.php';
             background: #ffffff;
             color: var(--primary-rose);
             box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        }
+        .type-pill-count {
+            display: inline-block;
+            margin-left: 4px;
+            padding: 1px 6px;
+            font-size: 0.68rem;
+            font-weight: 800;
+            border-radius: var(--radius-full);
+            background: rgba(15, 23, 42, 0.08);
+            color: inherit;
+        }
+        .type-pill.active .type-pill-count {
+            background: rgba(225, 29, 72, 0.12);
+            color: var(--primary-rose);
+        }
+
+        /* ── Catalog Shelves (Series & Anime + Movies) ── */
+        .catalog-shelf {
+            margin-bottom: 2.25rem;
+        }
+        .catalog-shelf:last-child {
+            margin-bottom: 0.5rem;
+        }
+        .catalog-shelf-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 1rem;
+            padding-bottom: 0.55rem;
+            border-bottom: 1px solid var(--glass-border);
+            gap: 0.75rem;
+        }
+        .catalog-shelf-title {
+            display: flex;
+            align-items: center;
+            gap: 0.55rem;
+            font-size: 1.05rem;
+            font-weight: 800;
+            color: var(--text-heading);
+            letter-spacing: -0.01em;
+        }
+        .catalog-shelf-badge {
+            font-size: 0.72rem;
+            font-weight: 800;
+            padding: 2px 9px;
+            border-radius: var(--radius-full);
+            background: rgba(225, 29, 72, 0.1);
+            color: var(--primary-rose);
+            border: 1px solid rgba(225, 29, 72, 0.22);
+        }
+        .catalog-shelf-sub {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+        .card-ep-count-badge {
+            font-size: 0.65rem;
+            font-weight: 800;
+            padding: 2px 7px;
+            border-radius: var(--radius-full);
+            background: rgba(225, 29, 72, 0.9);
+            color: #fff;
+            backdrop-filter: blur(8px);
+            letter-spacing: 0.03em;
         }
 
         /* ── Cards Grid ── */
@@ -1201,6 +1541,171 @@ require_once 'db.php';
             object-fit: contain;
             cursor: pointer;
         }
+        .player-status-overlay {
+            position: absolute;
+            inset: 0;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 0.75rem;
+            background: rgba(7, 10, 18, 0.55);
+            color: #ffffff;
+            z-index: 15;
+            pointer-events: none;
+            text-align: center;
+            padding: 1.25rem;
+        }
+        .player-status-overlay.visible {
+            display: flex;
+        }
+        .player-status-overlay.interactive {
+            pointer-events: auto;
+            background: rgba(7, 10, 18, 0.88);
+            z-index: 25;
+        }
+        .player-spinner {
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            border: 3px solid rgba(255, 255, 255, 0.2);
+            border-top-color: var(--primary-rose);
+            animation: mflixSpin 0.8s linear infinite;
+        }
+        @keyframes mflixSpin {
+            to { transform: rotate(360deg); }
+        }
+        .player-error-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.6rem;
+            justify-content: center;
+            margin-top: 0.4rem;
+        }
+        .audio-switcher-bar {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            flex-wrap: wrap;
+            padding: 4px 10px;
+            border-radius: var(--radius-full);
+            background: rgba(15, 23, 42, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: #f8fafc;
+            font-size: 0.76rem;
+            font-weight: 700;
+        }
+        .audio-switcher-bar.has-multi {
+            border-color: rgba(225, 29, 72, 0.5);
+            background: rgba(225, 29, 72, 0.14);
+        }
+        .audio-track-chip {
+            padding: 3px 10px;
+            border-radius: var(--radius-full);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            background: rgba(255, 255, 255, 0.08);
+            color: #e2e8f0;
+            font-size: 0.74rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: var(--transition-fast);
+        }
+        .audio-track-chip:hover {
+            background: rgba(255, 255, 255, 0.2);
+            color: #ffffff;
+        }
+        .audio-track-chip.active {
+            background: var(--primary-rose);
+            border-color: var(--primary-rose);
+            color: #ffffff;
+            box-shadow: 0 2px 10px rgba(225, 29, 72, 0.4);
+        }
+        .player-inline-select {
+            background: rgba(15, 23, 42, 0.85);
+            color: #f8fafc;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: var(--radius-full);
+            padding: 4px 10px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            cursor: pointer;
+            outline: none;
+        }
+        .player-ctrl-pill-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 0 11px;
+            height: 34px;
+            border-radius: var(--radius-full);
+            background: rgba(255, 255, 255, 0.14);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            color: #ffffff;
+            font-size: 0.75rem;
+            font-weight: 700;
+            cursor: pointer;
+            backdrop-filter: blur(8px);
+            transition: var(--transition-fast);
+        }
+        .player-ctrl-pill-btn:hover {
+            background: rgba(225, 29, 72, 0.82);
+            border-color: var(--primary-rose);
+        }
+        .player-ctrl-pill-btn.has-multi {
+            background: rgba(225, 29, 72, 0.35);
+            border-color: rgba(251, 113, 133, 0.65);
+        }
+        .meta-pill-hw {
+            background: rgba(16, 185, 129, 0.16) !important;
+            border-color: rgba(16, 185, 129, 0.4) !important;
+            color: #6ee7b7 !important;
+        }
+        .scrub-tooltip {
+            position: absolute;
+            bottom: 24px;
+            transform: translateX(-50%);
+            background: rgba(15, 23, 42, 0.94);
+            color: #ffffff;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            border-radius: 6px;
+            padding: 3px 8px;
+            font-size: 0.72rem;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+            pointer-events: none;
+            display: none;
+            white-space: nowrap;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+            z-index: 30;
+        }
+        .player-ended-card {
+            max-width: 440px;
+            width: 90%;
+            background: rgba(15, 23, 42, 0.92);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 18px;
+            padding: 1.5rem 1.75rem;
+            backdrop-filter: blur(14px);
+            box-shadow: 0 24px 48px rgba(0, 0, 0, 0.65);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.65rem;
+        }
+        .player-ended-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 12px;
+            border-radius: 999px;
+            background: rgba(16, 185, 129, 0.18);
+            border: 1px solid rgba(16, 185, 129, 0.45);
+            color: #6ee7b7;
+            font-size: 0.74rem;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+        }
 
         /* Custom Floating Player Controls */
         .player-controls-overlay {
@@ -1361,6 +1866,8 @@ require_once 'db.php';
 
         /* Under-Player Toolbar Pills */
         .player-sub-toolbar {
+            position: relative;
+            z-index: 2;
             background: #0b1120;
             padding: 0.9rem 1.6rem;
             border-top: 1px solid rgba(255, 255, 255, 0.08);
@@ -1956,12 +2463,259 @@ require_once 'db.php';
         }
         @media (max-width: 768px) {
             .mobile-dock { display: flex; }
+            header { padding: 0.55rem 0.85rem; }
             header .nav-icon-group { display: none; }
-            main { padding: 1rem 1rem 5rem 1rem; }
-            .showcase-body { flex-direction: column; align-items: center; text-align: center; }
-            .showcase-poster-col { width: 160px; }
-            .showcase-meta-row { justify-content: center; }
-            .showcase-actions { justify-content: center; }
+            .brand-link { font-size: 1.1rem; }
+            .search-input { width: 150px; height: 34px; font-size: 0.8rem; padding: 0 0.75rem 0 1.9rem; }
+            .search-input:focus { width: 175px; }
+            .gateway-exit-btn { padding: 6px 10px; font-size: 0.76rem; }
+            .gateway-exit-btn span { display: none; }
+
+            /* Edge-to-edge space utilization on mobile */
+            main { padding: 0.65rem 0.6rem 5rem 0.6rem; }
+
+            /* Compact Spotlight Hero with zero dot/button overlap */
+            .catalog-hero-spotlight {
+                min-height: 270px;
+                margin-bottom: 1.25rem;
+                border-radius: var(--radius-md);
+            }
+            .hero-content {
+                padding: 1.15rem 1.1rem 2.4rem 1.1rem;
+                width: 100%;
+            }
+            .hero-badge {
+                font-size: 0.64rem;
+                padding: 3px 8px;
+                margin-bottom: 0.45rem;
+            }
+            .hero-title {
+                font-size: 1.4rem;
+                margin-bottom: 0.45rem;
+            }
+            .hero-meta-row {
+                gap: 0.4rem;
+                margin-bottom: 0.55rem;
+            }
+            .hero-overview {
+                font-size: 0.82rem;
+                line-height: 1.45;
+                -webkit-line-clamp: 2;
+                margin-bottom: 0.9rem;
+            }
+            .hero-actions {
+                gap: 0.55rem;
+                flex-wrap: wrap;
+            }
+            .btn-watch-primary, .btn-hero-details {
+                padding: 8px 15px;
+                font-size: 0.8rem;
+            }
+            .hero-dots-container {
+                bottom: 0.55rem;
+                right: 50%;
+                transform: translateX(50%);
+                padding: 4px 11px;
+                gap: 6px;
+            }
+
+            /* Single-row swipeable filter pills & 2-col card grid */
+            .catalog-header {
+                gap: 0.65rem;
+                margin-bottom: 1rem;
+            }
+            .catalog-title {
+                font-size: 1.15rem;
+            }
+            .type-pills {
+                width: 100%;
+                overflow-x: auto;
+                flex-wrap: nowrap;
+                scrollbar-width: none;
+                -ms-overflow-style: none;
+                padding: 3px;
+            }
+            .type-pills::-webkit-scrollbar {
+                display: none;
+            }
+            .type-pill {
+                flex-shrink: 0;
+                padding: 5px 12px;
+                font-size: 0.75rem;
+            }
+            .grid-container {
+                grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+                gap: 0.75rem;
+            }
+            .card-details {
+                padding: 0.6rem 0.65rem;
+            }
+            .card-title {
+                font-size: 0.84rem;
+            }
+            /* Always show quick-action buttons subtly on touch screens */
+            .card-watch-toggle-btn, .card-return-btn {
+                opacity: 0.9;
+                width: 26px;
+                height: 26px;
+            }
+
+            /* Showcase Hub mobile layout */
+            .showcase-hero-wrap {
+                padding: 1.15rem 1rem 1.5rem 1rem;
+                min-height: auto;
+            }
+            .showcase-top-bar {
+                margin-bottom: 1.1rem;
+                flex-wrap: wrap;
+                gap: 0.5rem;
+            }
+            .showcase-body {
+                flex-direction: column;
+                align-items: center;
+                text-align: center;
+                gap: 1.1rem;
+            }
+            .showcase-poster-col { width: 135px; }
+            .showcase-title { font-size: 1.55rem; }
+            .showcase-meta-row { justify-content: center; gap: 0.45rem; margin-bottom: 0.85rem; }
+            .showcase-overview { font-size: 0.85rem; margin-bottom: 1.15rem; }
+            .showcase-actions { justify-content: center; gap: 0.55rem; }
+            .showcase-episodes-section {
+                padding: 1.15rem 0.75rem 1.75rem 0.75rem;
+            }
+
+            /* Episode List Rows: full title visibility & compact actions */
+            .episode-list-row {
+                gap: 0.55rem;
+                padding: 0.55rem 0.6rem;
+            }
+            .ep-row-num {
+                width: 22px;
+                font-size: 0.8rem;
+            }
+            .ep-row-thumb {
+                width: 78px;
+            }
+            .ep-row-title {
+                font-size: 0.82rem;
+                white-space: normal;
+                display: -webkit-box;
+                -webkit-line-clamp: 2;
+                -webkit-box-orient: vertical;
+                line-height: 1.25;
+                margin-bottom: 0.15rem;
+            }
+            .ep-row-meta {
+                gap: 0.45rem;
+                font-size: 0.7rem;
+                flex-wrap: wrap;
+            }
+            .ep-row-action {
+                display: flex;
+                align-items: center;
+                gap: 4px;
+                flex-shrink: 0;
+            }
+            .ep-row-watch-btn {
+                padding: 6px;
+                margin-right: 0;
+            }
+            .ep-row-watch-btn span,
+            .ep-row-return-btn span,
+            .ep-row-play-btn span,
+            .ep-now-playing-pill span {
+                display: none;
+            }
+            .ep-row-return-btn {
+                padding: 6px;
+                margin-left: 0;
+            }
+            .ep-row-play-btn, .ep-now-playing-pill {
+                padding: 7px 9px;
+            }
+
+            /* Video Player Controls: fit 100% on mobile & keep Fullscreen always visible */
+            #playerView {
+                border-radius: var(--radius-md);
+                margin-bottom: 1rem;
+            }
+            .player-controls-overlay {
+                padding: 0.65rem 0.75rem;
+            }
+            .player-title-display {
+                font-size: 0.85rem;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                max-width: calc(100% - 84px);
+            }
+            .player-close-btn {
+                width: 32px;
+                height: 32px;
+            }
+            .scrub-container {
+                height: 22px;
+                margin-bottom: 0.25rem;
+            }
+            .scrub-head {
+                transform: translateY(-50%) scale(1);
+            }
+            .player-bottom-bar {
+                gap: 0.25rem;
+            }
+            .player-controls-left, .player-controls-right {
+                gap: 0.15rem;
+            }
+            .player-ctrl-btn {
+                width: 32px;
+                height: 32px;
+            }
+            .player-ctrl-btn svg {
+                width: 17px;
+                height: 17px;
+            }
+            .player-ctrl-btn.play-toggle svg {
+                width: 21px;
+                height: 21px;
+            }
+            .player-volume-slider {
+                display: none;
+            }
+            .player-time-text {
+                font-size: 0.7rem;
+                margin-left: 0.15rem;
+                white-space: nowrap;
+            }
+            .player-sub-toolbar {
+                padding: 0.55rem 0.75rem;
+                gap: 0.4rem;
+            }
+            .action-toggle-pill {
+                font-size: 0.7rem;
+                padding: 4px 9px;
+            }
+            .player-details-section {
+                padding: 1rem 0.8rem 1.5rem 0.8rem;
+            }
+            .player-info-card {
+                margin-bottom: 1.15rem;
+            }
+            .player-info-title {
+                font-size: 1.25rem;
+                margin-bottom: 0.4rem;
+            }
+            .player-info-desc {
+                font-size: 0.84rem;
+            }
+            .player-episodes-deck {
+                padding-top: 1.15rem;
+                margin-top: 1rem;
+            }
+            .deck-header {
+                margin-bottom: 0.9rem;
+                gap: 0.6rem;
+            }
         }
     </style>
 </head>
@@ -2005,10 +2759,21 @@ require_once 'db.php';
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect width="7" height="7" x="3" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="14" rx="1"></rect><rect width="7" height="7" x="3" y="14" rx="1"></rect></svg>
                 </button>
 
-                <!-- Staging Queue with Live Notification Dot -->
-                <button class="icon-btn" id="tabQueueBtn" onclick="switchView('queue')" title="Staging Review Queue">
+                <!-- Instant Folder-First Scan (/mnt/ssd_e/mflix -> Live Home) -->
+                <button class="icon-btn" id="btnHeaderScanSsd" onclick="crawlSecondSsdNow()" title="Scan /mnt/ssd_e/mflix Now (Instant Auto-Publish)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                </button>
+
+                <!-- Staging Queue with Live Notification Dot (Optional Legacy) -->
+                <button class="icon-btn" id="tabQueueBtn" onclick="switchView('queue')" title="Manual Queue (Optional)">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                     <span class="badge-dot" id="queueBadgeDot" style="display: none;"></span>
+                </button>
+
+                <!-- Deleted / Missing / Unplayable Files View -->
+                <button class="icon-btn" id="tabDeletedBtn" onclick="switchView('deleted')" title="Deleted, Missing & Unplayable Media">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+                    <span class="badge-dot" id="deletedBadgeDot" style="display: none; background: #f59e0b; box-shadow: 0 0 8px rgba(245, 158, 11, 0.7);"></span>
                 </button>
 
                 <!-- Add Media (Native File Picker) -->
@@ -2019,6 +2784,11 @@ require_once 'db.php';
                 <!-- Audio Master Booster -->
                 <button class="icon-btn" id="audioBoostHeaderBtn" onclick="cycleMasterAudioBoost()" title="Audio Master Booster (100% - 300%)">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M11 5L6 9H2v6h4l5 4V5z"></path><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
+                </button>
+
+                <!-- 1-Scan Phone QR Pair / APK -->
+                <button class="icon-btn" id="mflixQrPairBtn" onclick="window.GatewayQrModal && GatewayQrModal.open({ app: 'mflix', title: 'MFlix Cinema', accent: '#e50914', desc: 'Scan from MFlix Android APK to pair or reconnect instantaneously over local Wi-Fi.' })" title="Pair Phone / Install MFlix APK (QR)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><path d="M14 14h3v3h-3zM20 14v3h-3M14 20h6v-3"></path></svg>
                 </button>
             </div>
         </div>
@@ -2043,20 +2813,25 @@ require_once 'db.php';
         
         <!-- ── VIEW 1: CATALOG GRID ── -->
         <section class="view-section active" id="catalogView">
-            <!-- Featured Hero Spotlight Card -->
-            <div class="catalog-hero-spotlight" id="catalogHeroSpotlight" style="display: none;">
-                <div class="hero-backdrop" id="heroBackdrop"></div>
+            <!-- Featured Hero Spotlight Card with Slideshow -->
+            <div class="catalog-hero-spotlight" id="catalogHeroSpotlight" style="display: none;" onmouseenter="pauseHeroSlideshow()" onmouseleave="resumeHeroSlideshow()">
+                <div class="hero-backdrop" id="heroBackdropA"></div>
+                <div class="hero-backdrop" id="heroBackdropB" style="opacity: 0;"></div>
                 <div class="hero-gradient-overlay"></div>
-                <div class="hero-content">
+                <div class="hero-content" id="heroContent">
                     <div class="hero-badge">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-                        <span>SPOTLIGHT RELEASE</span>
+                        <span id="heroBadgeText">SPOTLIGHT RELEASE</span>
                     </div>
                     <h1 class="hero-title" id="heroTitle">Featured Title</h1>
                     <div class="hero-meta-row" id="heroMetaRow">
                         <span class="meta-pill" id="heroTypeBadge">ANIME</span>
                         <span class="meta-pill meta-pill-rating" id="heroRatingBadge">★ 8.5</span>
                         <span class="meta-pill" id="heroEpBadge">24 Episodes</span>
+                        <span class="meta-pill meta-pill-watched" id="heroWatchedBadge" style="display: none;">
+                            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                            <span>Watched</span>
+                        </span>
                     </div>
                     <p class="hero-overview" id="heroOverview">Synopsis</p>
                     <div class="hero-actions">
@@ -2070,6 +2845,8 @@ require_once 'db.php';
                         </button>
                     </div>
                 </div>
+                <!-- Interactive Slideshow Indicator Dots -->
+                <div class="hero-dots-container" id="heroDotsContainer"></div>
             </div>
 
             <div class="catalog-header">
@@ -2077,11 +2854,14 @@ require_once 'db.php';
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="15" x="2" y="7" rx="2" ry="2"></rect><polyline points="17 2 12 7 7 2"></polyline></svg>
                     <span>Personal Library</span>
                 </div>
-                <div class="type-pills">
-                    <button class="type-pill active" onclick="filterCatalog('all', this)">All</button>
-                    <button class="type-pill" onclick="filterCatalog('movie', this)">Movies</button>
-                    <button class="type-pill" onclick="filterCatalog('series', this)">Series</button>
-                    <button class="type-pill" onclick="filterCatalog('anime', this)">Anime</button>
+                <div class="type-pills" id="catalogTypePills">
+                    <button class="type-pill active" data-filter="all" onclick="filterCatalog('all', this)">All<span class="type-pill-count" id="pillCountAll"></span></button>
+                    <button class="type-pill" data-filter="series_all" onclick="filterCatalog('series_all', this)">Series &amp; Anime<span class="type-pill-count" id="pillCountSeriesAll"></span></button>
+                    <button class="type-pill" data-filter="anime" onclick="filterCatalog('anime', this)">Anime<span class="type-pill-count" id="pillCountAnime"></span></button>
+                    <button class="type-pill" data-filter="series" onclick="filterCatalog('series', this)">TV Series<span class="type-pill-count" id="pillCountSeries"></span></button>
+                    <button class="type-pill" data-filter="movie" onclick="filterCatalog('movie', this)">Movies<span class="type-pill-count" id="pillCountMovie"></span></button>
+                    <button class="type-pill" data-filter="unwatched" onclick="filterCatalog('unwatched', this)">Unwatched</button>
+                    <button class="type-pill" data-filter="watched" onclick="filterCatalog('watched', this)">Watched</button>
                 </div>
             </div>
 
@@ -2090,17 +2870,17 @@ require_once 'db.php';
                 <div style="width: 64px; height: 64px; border-radius: 50%; background: var(--canvas-subtle); display: inline-flex; align-items: center; justify-content: center; margin-bottom: 1rem; color: var(--text-light);">
                     <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect width="18" height="18" x="3" y="3" rx="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg>
                 </div>
-                <h3 style="color: var(--text-heading); margin-bottom: 0.4rem;">Library Fresh Slate</h3>
-                <p style="color: var(--text-muted); font-size: 0.88rem; max-width: 440px; margin: 0 auto 1.5rem auto;">
-                    All previous titles have been safely moved into the Staging Queue for your review and approval.
+                <h3 style="color: var(--text-heading); margin-bottom: 0.4rem;">Drop Folders Into /mnt/ssd_e/mflix</h3>
+                <p style="color: var(--text-muted); font-size: 0.88rem; max-width: 460px; margin: 0 auto 1.5rem auto;">
+                    Add a folder named after your series and drop episodes inside — MFlix publishes them straight to your library automatically.
                 </p>
-                <button class="btn-review" onclick="switchView('queue')" style="padding: 8px 20px;">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                    <span>Open Staging Queue</span>
+                <button class="btn-review" onclick="crawlSecondSsdNow()" style="padding: 8px 20px;">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+                    <span>Scan /mnt/ssd_e/mflix Now</span>
                 </button>
             </div>
 
-            <div class="grid-container" id="catalogGrid"></div>
+            <div id="catalogGrid"></div>
         </section>
 
         <!-- ── VIEW 2: SHOWCASE / DETAIL HUB VIEW ("FROM" Style) ── -->
@@ -2114,7 +2894,13 @@ require_once 'db.php';
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg>
                         <span>Back to Catalog</span>
                     </button>
-                    <div id="showcaseTopPill" class="meta-pill">100% Offline</div>
+                    <div style="display: flex; align-items: center; gap: 0.6rem;">
+                        <button class="back-nav-btn" onclick="sendCurrentShowcaseToQueue()" title="Return video/series to Review Queue to fix metadata or reprocess" style="color: #fda4af; border-color: rgba(225, 29, 72, 0.35); background: rgba(225, 29, 72, 0.12);">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 14 4 9 9 4"></polyline><path d="M20 20v-7a4 4 0 0 0-4-4H4"></path></svg>
+                            <span>Return to Review</span>
+                        </button>
+                        <div id="showcaseTopPill" class="meta-pill">100% Offline</div>
+                    </div>
                 </div>
 
                 <div class="showcase-body">
@@ -2132,6 +2918,10 @@ require_once 'db.php';
                             <span class="meta-pill" id="showcaseYearPill">2026</span>
                             <span class="meta-pill" id="showcaseTypePill">Series</span>
                             <span class="meta-pill" id="showcaseGenresPill">Mystery, Anime</span>
+                            <span class="meta-pill meta-pill-watched" id="showcaseWatchedPill" style="display: none;">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                                <span id="showcaseWatchedPillText">Watched</span>
+                            </span>
                         </div>
 
                         <p class="showcase-overview" id="showcaseOverview">Plot synopsis goes here...</p>
@@ -2140,6 +2930,14 @@ require_once 'db.php';
                             <button class="btn-watch-primary" id="showcasePlayBtn" onclick="launchShowcasePlayback()">
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
                                 <span id="showcasePlayBtnText">Watch Now</span>
+                            </button>
+                            <button class="btn-hero-details btn-watch-toggle-pill" id="showcaseWatchToggleBtn" onclick="toggleCurrentShowcaseWatched()" title="Toggle Watched Status">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                                <span id="showcaseWatchToggleText">Mark Watched</span>
+                            </button>
+                            <button class="btn-hero-details" id="showcaseReturnBtn" onclick="sendCurrentShowcaseToQueue()" title="Send video/series back to review queue to edit or reprocess">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 14 4 9 9 4"></polyline><path d="M20 20v-7a4 4 0 0 0-4-4H4"></path></svg>
+                                <span>Return to Review</span>
                             </button>
                         </div>
                     </div>
@@ -2183,18 +2981,65 @@ require_once 'db.php';
             <div class="player-theater-wrap" id="theaterContainer">
                 <video id="videoPlayer" playsinline preload="auto"></video>
 
+                <!-- Stream Buffering / Compat Loading Indicator -->
+                <div class="player-status-overlay" id="playerLoadingOverlay">
+                    <div class="player-spinner"></div>
+                    <div id="playerLoadingText" style="font-size: 0.9rem; font-weight: 700; opacity: 0.92;">Loading stream...</div>
+                </div>
+
+                <!-- Actionable Playback Error Recovery Overlay -->
+                <div class="player-status-overlay interactive" id="playerErrorOverlay">
+                    <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#fb7185" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+                    <div style="font-size: 1.05rem; font-weight: 800;">Playback Interrupted</div>
+                    <div id="playerErrorMsg" style="font-size: 0.84rem; color: rgba(255,255,255,0.78); max-width: 440px;">Could not decode this video stream natively.</div>
+                    <div class="player-error-actions">
+                        <button type="button" class="btn-watch-primary" id="playerErrorResumeBtn" onclick="resumeFromInterruptedPosition()" style="padding: 8px 18px; font-size: 0.84rem;">
+                            <span>Resume via GPU HLS</span>
+                        </button>
+                        <button type="button" class="btn-hero-details" onclick="retryCurrentWithCompat()" style="padding: 8px 16px; font-size: 0.84rem;">
+                            <span>Restart from Start</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Clear End-of-Movie / Episode Complete Overlay -->
+                <div class="player-status-overlay interactive" id="playerEndedOverlay">
+                    <div class="player-ended-card">
+                        <span class="player-ended-badge" id="playerEndedBadge">✓ Finished Watching</span>
+                        <div id="playerEndedTitle" style="font-size: 1.15rem; font-weight: 800; color: #fff;">Movie Finished</div>
+                        <div id="playerEndedSub" style="font-size: 0.84rem; color: rgba(255,255,255,0.75);">You reached the end of this title.</div>
+                        <div class="player-error-actions" id="playerEndedActions">
+                            <button type="button" class="btn-watch-primary" id="playerEndedNextBtn" onclick="playNextFromEndedOverlay()" style="display: none; padding: 8px 18px; font-size: 0.84rem;">
+                                <span>Play Next Episode</span>
+                            </button>
+                            <button type="button" class="btn-hero-details" onclick="replayCurrentMedia()" style="padding: 8px 16px; font-size: 0.84rem;">
+                                <span>Replay</span>
+                            </button>
+                            <button type="button" class="btn-hero-details" onclick="exitPlayerToPreviousView()" style="padding: 8px 16px; font-size: 0.84rem;">
+                                <span>Back to Library</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Custom Floating Player Controls Overlay -->
                 <div class="player-controls-overlay" id="playerOverlay">
                     <div class="player-top-controls">
                         <div class="player-title-display" id="playerTitleDisplay">Media Title</div>
-                        <button class="player-close-btn" onclick="exitPlayerToPreviousView()" title="Exit Player">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                        </button>
+                        <div style="display: flex; align-items: center; gap: 0.45rem;">
+                            <button class="player-close-btn" onclick="toggleFullscreen()" title="Fullscreen (F)">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M8 3H5a2 2 0 0 0-2 2v3"></path><path d="M21 8V5a2 2 0 0 0-2-2h-3"></path><path d="M3 16v3a2 2 0 0 0 2 2h3"></path><path d="M16 21h3a2 2 0 0 0 2-2v-3"></path></svg>
+                            </button>
+                            <button class="player-close-btn" onclick="exitPlayerToPreviousView()" title="Exit Player">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                            </button>
+                        </div>
                     </div>
 
                     <div class="player-bottom-controls-group">
                         <!-- Slim Scrub Timeline -->
-                        <div class="scrub-container" id="scrubContainer" onmousedown="startScrubbing(event)" onmousemove="updateScrubHover(event)">
+                        <div class="scrub-container" id="scrubContainer" onmousedown="startScrubbing(event)" ontouchstart="startScrubbing(event)" onmousemove="updateScrubHover(event)" onmouseleave="hideScrubHover()">
+                            <div class="scrub-tooltip" id="scrubTooltip">0:00</div>
                             <div class="scrub-track">
                                 <div class="scrub-buffer" id="scrubBuffer"></div>
                                 <div class="scrub-progress" id="scrubProgress">
@@ -2243,13 +3088,14 @@ require_once 'db.php';
                             </div>
 
                             <div class="player-controls-right">
-                                <!-- Audio Track Selector Popover -->
+                                <!-- Audio Language Selector Popover -->
                                 <div class="player-popover-wrap">
-                                    <button class="player-ctrl-btn" id="audioTracksBtn" onclick="toggleAudioTracksMenu()" title="Audio Tracks (Dual Audio)">
-                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="22"></line></svg>
+                                    <button class="player-ctrl-pill-btn" id="audioTracksBtn" onclick="toggleAudioTracksMenu()" title="Switch Audio Language (English / Hindi / Japanese)">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
+                                        <span id="audioTracksBtnLabel">Audio</span>
                                     </button>
                                     <div class="player-flyout-menu" id="audioTracksMenu">
-                                        <div class="flyout-title">Audio Streams</div>
+                                        <div class="flyout-title">Audio Language / Tracks</div>
                                         <div class="flyout-list" id="audioTracksList"></div>
                                     </div>
                                 </div>
@@ -2275,9 +3121,18 @@ require_once 'db.php';
                 </div>
             </div>
 
-            <!-- Under-Player Utility Pills -->
+            <!-- Under-Player Utility Pills & Always-Visible Audio Language Switcher -->
             <div class="player-sub-toolbar">
-                <div class="player-sub-left">
+                <div class="player-sub-left" style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                    <!-- Prominent Audio Language Bar (English / Hindi / Japanese / Dual Audio) -->
+                    <div class="audio-switcher-bar" id="playerAudioSwitcherBar">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="22"></line></svg>
+                        <span>Audio:</span>
+                        <div id="playerAudioQuickPills" style="display: inline-flex; align-items: center; gap: 0.3rem; flex-wrap: wrap;">
+                            <span style="opacity: 0.7;">Detecting...</span>
+                        </div>
+                    </div>
+
                     <span class="action-toggle-pill" id="autoNextPill" onclick="toggleAutoNext()">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg>
                         <span>Auto-Next Episode</span>
@@ -2289,7 +3144,19 @@ require_once 'db.php';
                     </span>
                 </div>
 
-                <div class="player-sub-right">
+                <div class="player-sub-right" style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                    <select class="player-inline-select" id="playerQualitySelect" onchange="changeStreamQuality(this.value)" title="Select playback resolution (Intel VAAPI GPU accelerated)">
+                        <option value="auto">Quality: Auto (Best)</option>
+                        <option value="1080p">Quality: 1080p HD</option>
+                        <option value="720p">Quality: 720p Smooth</option>
+                        <option value="480p">Quality: 480p Fast</option>
+                    </select>
+
+                    <span class="action-toggle-pill" id="compatModePill" onclick="toggleCompatStreamMode()" title="Force Intel VAAPI GPU H.264 8-bit + AAC-LC compatibility transcode">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+                        <span id="compatModeLabel">Decode: Auto</span>
+                    </span>
+
                     <span class="action-toggle-pill" id="playerAudioBoostBadge" onclick="cycleMasterAudioBoost()" title="Click to Cycle Sound Boost">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
                         <span id="playerAudioBoostVal">Boost: 100%</span>
@@ -2307,6 +3174,7 @@ require_once 'db.php';
                                 <span class="meta-pill" id="playerDetailTypeBadge">ANIME</span>
                                 <span class="meta-pill" id="playerDetailEpBadge">S01E01</span>
                                 <span class="meta-pill meta-pill-rating" id="playerDetailRating">★ 8.5</span>
+                                <span class="meta-pill meta-pill-hw" id="playerHwBadge" style="display: none;">⚡ GPU HW</span>
                             </div>
                         </div>
                         <div class="player-nav-btn-group" id="playerQuickNavBtns">
@@ -2360,14 +3228,53 @@ require_once 'db.php';
                     <span>Staging Review Queue</span>
                     <span id="queueCountHeader" class="meta-pill" style="color: var(--primary-rose); border-color: rgba(225, 29, 72, 0.3);">0 Pending</span>
                 </div>
+                <div style="display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap;">
+                    <button class="btn-review" id="btnCrawlSsdNow" onclick="crawlSecondSsdNow()" style="background: #4f46e5;">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                        <span>Scan Second SSD Now</span>
+                    </button>
+                    <button class="btn-review" onclick="openAddMediaModal()">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                        <span>Move Files to Staging</span>
+                    </button>
+                </div>
             </div>
 
             <div id="queueEmptyNotice" style="display: none; text-align: center; padding: 4rem 1rem;">
                 <h3 style="color: var(--text-heading); margin-bottom: 0.4rem;">Staging Queue Clear</h3>
-                <p style="color: var(--text-muted); font-size: 0.88rem;">All local media files have been verified and approved into the library.</p>
+                <p style="color: var(--text-muted); font-size: 0.88rem;">All local media files have been verified and approved into the library. Second-SSD crawler watches <code>/mnt/ssd_e/mflix</code> actively.</p>
             </div>
 
             <div class="queue-list" id="queueList"></div>
+        </section>
+
+        <!-- ── VIEW 5: DELETED / MISSING / UNPLAYABLE MEDIA ── -->
+        <section class="view-section" id="deletedView">
+            <div class="queue-header">
+                <div class="queue-title">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+                    <span>Missing / Deleted / Error Files</span>
+                    <span id="deletedCountHeader" class="meta-pill" style="color: #d97706; border-color: rgba(217, 119, 6, 0.35);">0 Issues</span>
+                </div>
+                <div style="display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap;">
+                    <button class="btn-review" onclick="runDriveHealthCheck()" style="background: #0f172a;">
+                        <span>Verify Playability</span>
+                    </button>
+                    <button class="btn-review" onclick="recheckAllDeleted()" style="background: #059669;">
+                        <span>Recheck All</span>
+                    </button>
+                    <button class="btn-review" onclick="clearDeletedItem(0)" style="background: #64748b;">
+                        <span>Clear Log</span>
+                    </button>
+                </div>
+            </div>
+
+            <div id="deletedEmptyNotice" style="display: none; text-align: center; padding: 4rem 1rem;">
+                <h3 style="color: var(--text-heading); margin-bottom: 0.4rem;">All Catalog Files Healthy</h3>
+                <p style="color: var(--text-muted); font-size: 0.88rem;">No missing, deleted, or unplayable video files detected on disk.</p>
+            </div>
+
+            <div class="queue-list" id="deletedList"></div>
         </section>
 
     </main>
@@ -2464,8 +3371,60 @@ require_once 'db.php';
         </div>
     </div>
 
+    <!-- ── ADD MEDIA / SERVER BROWSER MODAL ── -->
+    <div class="modal-overlay" id="addMediaModal" onclick="if (event.target === this) closeAddMediaModal()">
+        <div class="modal-box" style="max-width: 740px;">
+            <div class="modal-header" style="margin-bottom: 1rem;">
+                <div class="modal-title">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--primary-rose)" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path><line x1="12" y1="11" x2="12" y2="17"></line><line x1="9" y1="14" x2="15" y2="14"></line></svg>
+                    <span>Stage Media into Review Queue</span>
+                </div>
+                <button class="player-close-btn" type="button" onclick="closeAddMediaModal()" style="width: 32px; height: 32px; color: var(--text-heading); background: var(--canvas-subtle); border: 1px solid var(--glass-border);">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+
+            <div style="display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 0.85rem;" id="addMediaRoots"></div>
+
+            <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem;">
+                <button type="button" class="action-toggle-pill" id="addMediaUpBtn" onclick="navigateServerBrowser(addMediaParentPath)" disabled>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                    <span>Up</span>
+                </button>
+                <div id="addMediaCurrentPath" style="flex: 1; font-size: 0.8rem; font-family: monospace; padding: 0.4rem 0.65rem; background: var(--canvas-subtle); border: 1px solid var(--glass-border); border-radius: var(--radius-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-body);">/mnt/ssd_e</div>
+                <button type="button" class="action-toggle-pill" onclick="toggleSelectAllBrowserVideos()">
+                    <span id="addMediaSelectAllLabel">Select All</span>
+                </button>
+            </div>
+
+            <div class="form-row" style="margin-bottom: 0.75rem;">
+                <label class="form-label" style="font-size: 0.78rem;">Optional Series Name Override (leave blank to auto-detect from filename/folder)</label>
+                <input type="text" class="form-input" id="addMediaSeriesOverride" list="existingSeriesDatalist" placeholder="Auto-detect from file or folder...">
+            </div>
+
+            <div id="addMediaBrowserList" style="border: 1px solid var(--glass-border); border-radius: var(--radius-sm); max-height: 290px; overflow-y: auto; background: var(--canvas-subtle); padding: 0.4rem; display: flex; flex-direction: column; gap: 0.3rem;">
+                <div style="padding: 1.5rem; text-align: center; color: var(--text-muted); font-size: 0.85rem;">Loading server folders...</div>
+            </div>
+
+            <div id="addMediaStatus" style="display: none; margin-top: 0.75rem; padding: 0.65rem 0.85rem; border-radius: var(--radius-sm); font-size: 0.82rem; background: #fff1f2; border: 1px solid #fecdd3; color: #9f1239; white-space: pre-line;"></div>
+
+            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; margin-top: 1.15rem;">
+                <button type="button" class="action-toggle-pill" onclick="triggerNativeFileDialog()" title="Select local files directly via OS file chooser">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                    <span>Pick via File Dialog</span>
+                </button>
+                <div style="display: flex; gap: 0.6rem;">
+                    <button type="button" class="back-nav-btn" onclick="closeAddMediaModal()" style="color: var(--text-body); background: var(--canvas-subtle); border-color: var(--glass-border);">Close</button>
+                    <button type="button" class="btn-review" id="btnStageSelected" onclick="stageSelectedBrowserFiles()" disabled style="padding: 9px 18px;">
+                        <span>Stage Selected (0)</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- ── FILE INGESTION (NATIVE SELECTOR) ── -->
-    <input type="file" id="nativeFileInput" multiple accept="video/*,.mkv,.mp4,.avi,.mov,.webm" style="display: none;" onchange="handleNativeFileSelect(event)">
+    <input type="file" id="nativeFileInput" multiple accept="video/*,.mkv,.mp4,.avi,.mov,.webm,.m4v,.ts" style="display: none;" onchange="handleNativeFileSelect(event)">
 
     <!-- ── MOBILE FLOATING DOCK (Icon Only) ── -->
     <div class="mobile-dock">
@@ -2478,6 +3437,9 @@ require_once 'db.php';
         <button class="icon-btn" id="dockQueueBtn" onclick="switchView('queue')">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
         </button>
+        <button class="icon-btn" id="dockDeletedBtn" onclick="switchView('deleted')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+        </button>
         <button class="icon-btn" onclick="openAddMediaModal()">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect width="18" height="18" x="3" y="3" rx="4"></rect><line x1="12" y1="8" x2="12" y2="16"></line><line x1="8" y1="12" x2="16" y2="12"></line></svg>
         </button>
@@ -2488,6 +3450,7 @@ require_once 'db.php';
         // ── State Management ──
         let catalogMovies = [];
         let stagingQueue = [];
+        let deletedMediaList = [];
         let existingSeriesList = [];
         let currentShowcaseItem = null;
         let currentShowcaseEpisodes = [];
@@ -2516,6 +3479,49 @@ require_once 'db.php';
         let audioCtx = null;
         let gainNode = null;
         let playerControlsTimeout = null;
+        let activeCatalogFilter = 'all';
+        let activeSearchQuery = '';
+        let currentStreamCompatMode = false;
+        let currentStreamAutoRetried = false;
+        let isIntentionalStop = false;
+        let pendingResumeHandler = null;
+        let streamStartOffset = 0;
+        let currentStreamQuality = 'auto';
+        let browserSupportsHevc = null;
+        let hlsInstance = null;
+        let activeStreamUsingHls = false;
+        let currentExactDurationSec = 0;
+        let playbackStartToken = 0;
+        let endedCountdownTimer = null;
+        let prematureRecoverCount = 0;
+        let lastKnownPlaybackPos = 0;
+
+        function destroyHlsPlayer() {
+            if (endedCountdownTimer) {
+                clearInterval(endedCountdownTimer);
+                endedCountdownTimer = null;
+            }
+            if (hlsInstance) {
+                try {
+                    hlsInstance.destroy();
+                } catch (e) {}
+                hlsInstance = null;
+            }
+            activeStreamUsingHls = false;
+        }
+
+        function detectBrowserHevcSupport() {
+            if (browserSupportsHevc !== null) return browserSupportsHevc;
+            try {
+                const probeV = document.createElement('video');
+                const c1 = probeV.canPlayType('video/mp4; codecs="hvc1.1.6.L120.90"');
+                const c2 = probeV.canPlayType('video/mp4; codecs="hev1.1.6.L120.90"');
+                browserSupportsHevc = (c1 === 'probably' || c2 === 'probably');
+            } catch (e) {
+                browserSupportsHevc = false;
+            }
+            return browserSupportsHevc;
+        }
 
         const video = document.getElementById('videoPlayer');
 
@@ -2525,10 +3531,17 @@ require_once 'db.php';
             const dataPromise = Promise.all([
                 loadCatalog(),
                 loadQueue(),
+                loadDeletedFiles(),
                 loadExistingSeries()
             ]);
 
             await Promise.all([minSplashPromise, dataPromise]);
+
+            // Periodic background sync so newly crawled second-SSD files & error changes appear automatically
+            setInterval(() => {
+                loadQueue();
+                loadDeletedFiles();
+            }, 12000);
 
             // Silky Splash Screen Dissolve
             const splash = document.getElementById('mflix-splash');
@@ -2552,11 +3565,16 @@ require_once 'db.php';
             document.querySelectorAll('.nav-icon-group .icon-btn').forEach(btn => btn.classList.remove('active'));
             if (viewName === 'catalog') document.getElementById('tabCatalogBtn')?.classList.add('active');
             if (viewName === 'queue') document.getElementById('tabQueueBtn')?.classList.add('active');
+            if (viewName === 'deleted') {
+                document.getElementById('tabDeletedBtn')?.classList.add('active');
+                loadDeletedFiles();
+            }
 
             // Update Mobile Dock
             document.querySelectorAll('.mobile-dock .icon-btn').forEach(btn => btn.classList.remove('active'));
             if (viewName === 'catalog') document.getElementById('dockCatalogBtn')?.classList.add('active');
             if (viewName === 'queue') document.getElementById('dockQueueBtn')?.classList.add('active');
+            if (viewName === 'deleted') document.getElementById('dockDeletedBtn')?.classList.add('active');
 
             if (viewName !== 'player') {
                 previousView = viewName;
@@ -2566,13 +3584,66 @@ require_once 'db.php';
         // ── API & Data Loading ──
         async function loadCatalog() {
             try {
-                const res = await fetch('api.php?action=movies');
+                const res = await fetch('api.php?action=movies&limit=500');
                 const data = await res.json();
                 catalogMovies = data.movies || [];
-                renderCatalog(catalogMovies);
+                updateCatalogPillCounts();
+                applyCatalogView();
             } catch(e) {
                 console.error("Failed to load catalog", e);
             }
+        }
+
+        function isSeriesLikeItem(m) {
+            const t = (m.type || 'movie').toLowerCase();
+            return t === 'series' || t === 'anime' || Boolean(m.is_series_group) || Boolean(m.series_name);
+        }
+
+        function updateCatalogPillCounts() {
+            const total = catalogMovies.length;
+            const animeCount = catalogMovies.filter(m => (m.type || '').toLowerCase() === 'anime').length;
+            const tvCount = catalogMovies.filter(m => (m.type || '').toLowerCase() === 'series').length;
+            const seriesAllCount = catalogMovies.filter(isSeriesLikeItem).length;
+            const movieCount = catalogMovies.filter(m => !isSeriesLikeItem(m)).length;
+
+            const setTxt = (id, val) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = String(val);
+            };
+            setTxt('pillCountAll', total);
+            setTxt('pillCountSeriesAll', seriesAllCount);
+            setTxt('pillCountAnime', animeCount);
+            setTxt('pillCountSeries', tvCount);
+            setTxt('pillCountMovie', movieCount);
+        }
+
+        function applyCatalogView() {
+            let items = catalogMovies;
+            if (activeSearchQuery) {
+                const q = activeSearchQuery;
+                items = items.filter(m =>
+                    (m.title && m.title.toLowerCase().includes(q)) ||
+                    (m.display_title && m.display_title.toLowerCase().includes(q)) ||
+                    (m.series_name && m.series_name.toLowerCase().includes(q)) ||
+                    (m.overview && m.overview.toLowerCase().includes(q)) ||
+                    (m.genres && m.genres.toLowerCase().includes(q)) ||
+                    (m.type && m.type.toLowerCase().includes(q))
+                );
+            }
+            if (activeCatalogFilter === 'watched') {
+                items = items.filter(m => m.watch_state === 'watched');
+            } else if (activeCatalogFilter === 'unwatched') {
+                items = items.filter(m => m.watch_state !== 'watched');
+            } else if (activeCatalogFilter === 'series_all') {
+                items = items.filter(isSeriesLikeItem);
+            } else if (activeCatalogFilter === 'anime') {
+                items = items.filter(m => (m.type || '').toLowerCase() === 'anime');
+            } else if (activeCatalogFilter === 'series') {
+                items = items.filter(m => (m.type || '').toLowerCase() === 'series');
+            } else if (activeCatalogFilter === 'movie') {
+                items = items.filter(m => !isSeriesLikeItem(m));
+            }
+            renderCatalog(items, { groupedShelves: activeCatalogFilter === 'all' && !activeSearchQuery });
         }
 
         async function loadQueue() {
@@ -2584,6 +3655,154 @@ require_once 'db.php';
                 updateQueueBadge(stagingQueue.length);
             } catch(e) {
                 console.error("Failed to load queue", e);
+            }
+        }
+
+        async function loadDeletedFiles() {
+            try {
+                const res = await fetch('api.php?action=get_deleted');
+                const data = await res.json();
+                deletedMediaList = data.items || [];
+                renderDeletedFiles(deletedMediaList);
+                updateDeletedBadge(deletedMediaList.length);
+            } catch(e) {
+                console.error("Failed to load deleted/missing media", e);
+            }
+        }
+
+        function updateDeletedBadge(count) {
+            const badge = document.getElementById('deletedBadgeDot');
+            const btn = document.getElementById('tabDeletedBtn');
+            const header = document.getElementById('deletedCountHeader');
+            if (header) header.textContent = count + (count === 1 ? ' Issue' : ' Issues');
+            if (!badge || !btn) return;
+            if (count > 0) {
+                badge.style.display = 'flex';
+                btn.classList.add('has-count');
+                badge.textContent = count > 99 ? '99+' : String(count);
+            } else {
+                badge.style.display = 'none';
+                btn.classList.remove('has-count');
+            }
+        }
+
+        function renderDeletedFiles(items) {
+            const list = document.getElementById('deletedList');
+            const notice = document.getElementById('deletedEmptyNotice');
+            if (!list) return;
+
+            if (!items || items.length === 0) {
+                list.innerHTML = '';
+                if (notice) notice.style.display = 'block';
+                return;
+            }
+            if (notice) notice.style.display = 'none';
+            list.innerHTML = items.map(it => {
+                const sizeText = it.file_size ? formatBytes(it.file_size) : '0 B';
+                const epInfo = (it.series_name ? escapeHtml(it.series_name) + ' • ' : '') +
+                    (it.episode ? `S${String(it.season || 1).padStart(2, '0')}E${String(it.episode).padStart(2, '0')} • ` : '');
+                return `
+                    <div class="queue-item-card" style="border-color: rgba(245, 158, 11, 0.35);">
+                        <div class="queue-item-left">
+                            <div class="queue-poster-thumb" style="display:flex;align-items:center;justify-content:center;background:rgba(245,158,11,0.12);color:#d97706;">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+                            </div>
+                            <div class="queue-item-details">
+                                <div class="queue-item-title">${escapeHtml(it.title || 'Unknown Media')}</div>
+                                <div class="queue-item-meta" style="color: #b45309; font-weight: 700;">${escapeHtml(it.reason || 'Missing or unplayable file')}</div>
+                                <div class="queue-item-meta">${epInfo}${sizeText} • <code>${escapeHtml(it.file_path || '')}</code></div>
+                            </div>
+                        </div>
+                        <div style="display:flex;gap:0.45rem;flex-shrink:0;">
+                            <button class="btn-review" onclick="recheckDeletedItem(${it.id})" style="background:#059669;">
+                                <span>Recheck</span>
+                            </button>
+                            <button class="btn-review" onclick="clearDeletedItem(${it.id})" style="background:#64748b;">
+                                <span>Dismiss</span>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function recheckDeletedItem(id) {
+            try {
+                const res = await fetch(`api.php?action=recheck_deleted&id=${id}`, { method: 'POST' });
+                const data = await res.json();
+                await Promise.all([loadDeletedFiles(), loadQueue(), loadCatalog()]);
+                alert(data.message || (data.restored ? 'Restored to Staging Queue for manual approval.' : 'Still missing or unplayable.'));
+            } catch (e) {
+                alert('Recheck failed: ' + e.message);
+            }
+        }
+
+        async function recheckAllDeleted() {
+            try {
+                const res = await fetch('api.php?action=recheck_all_deleted', { method: 'POST' });
+                const data = await res.json();
+                await Promise.all([loadDeletedFiles(), loadQueue(), loadCatalog()]);
+                alert(`Recheck complete: ${data.restored || 0} restored to Staging Queue (awaiting approval), ${data.still_missing || 0} still missing/unplayable.`);
+            } catch (e) {
+                alert('Recheck failed: ' + e.message);
+            }
+        }
+
+        async function clearDeletedItem(id) {
+            if (id === 0 && !confirm('Clear all Missing/Error log entries? (Files missing on disk will not be shown in Catalog.)')) return;
+            try {
+                await fetch(`api.php?action=clear_deleted&id=${id}`, { method: 'POST' });
+                await loadDeletedFiles();
+            } catch (e) {
+                alert('Failed to dismiss entry: ' + e.message);
+            }
+        }
+
+        async function runDriveHealthCheck() {
+            try {
+                const res = await fetch('api.php?action=health_check', { method: 'POST' });
+                const data = await res.json();
+                await Promise.all([loadCatalog(), loadQueue(), loadDeletedFiles()]);
+                alert(data.message || `Playability check finished (${data.healthy_count || 0} playable, ${data.missing_count || 0} moved to Errors).`);
+            } catch (e) {
+                alert('Health check error: ' + e.message);
+            }
+        }
+
+        async function crawlSecondSsdNow() {
+            const btn = document.getElementById('btnCrawlSsdNow');
+            const hdrBtn = document.getElementById('btnHeaderScanSsd');
+            if (btn) btn.disabled = true;
+            if (hdrBtn) {
+                hdrBtn.disabled = true;
+                hdrBtn.style.opacity = '0.5';
+            }
+            try {
+                const res = await fetch('api.php?action=crawl_second_ssd', { method: 'POST' });
+                const data = await res.json();
+                await Promise.all([loadCatalog(), loadQueue(), loadDeletedFiles(), loadExistingSeries()]);
+                if (data && data.crawl) {
+                    if (!data.crawl.mounted) {
+                        alert('Second SSD (/mnt/ssd_e/mflix) is not mounted yet. Mount /mnt/ssd_e so MFlix can read your folders.');
+                    } else {
+                        const pub = data.crawl.published || 0;
+                        const errs = data.crawl.errors || 0;
+                        const rem = data.health?.archived || 0;
+                        const summary = pub > 0
+                            ? `Scan complete: ${pub} new video(s) published live to your Library!`
+                            : `Library up to date (${data.crawl.folders || 0} series folder(s) synced).`;
+                        const extra = (errs > 0 || rem > 0) ? `\n(${errs} unplayable, ${rem} missing removed)` : '';
+                        alert(summary + extra);
+                    }
+                }
+            } catch (e) {
+                alert('SSD scan failed: ' + e.message);
+            } finally {
+                if (btn) btn.disabled = false;
+                if (hdrBtn) {
+                    hdrBtn.disabled = false;
+                    hdrBtn.style.opacity = '';
+                }
             }
         }
 
@@ -2616,26 +3835,162 @@ require_once 'db.php';
             }
         }
 
-        // ── Hero Spotlight Rendering ──
+        // ── Hero Spotlight Slideshow Engine ──
+        let heroSlides = [];
+        let heroCurrentSlideIndex = 0;
+        let heroTimer = null;
+        let heroIsPaused = false;
+        let heroActiveLayerIsA = true;
+
         function updateCatalogHero(items) {
             const hero = document.getElementById('catalogHeroSpotlight');
             if (!hero) return;
             if (!items || items.length === 0) {
                 hero.style.display = 'none';
+                if (heroTimer) clearInterval(heroTimer);
+                heroTimer = null;
                 return;
             }
 
-            // Pick latest or top rated title for spotlight
-            heroFeaturedMedia = items[0];
+            // Balanced spotlight: mix recent series/anime and movies so series aren't crowded out
+            const seriesCands = items.filter(isSeriesLikeItem);
+            const movieCands = items.filter(m => !isSeriesLikeItem(m));
+            if (seriesCands.length > 0 && movieCands.length > 0) {
+                heroSlides = [
+                    ...seriesCands.slice(0, 2),
+                    ...movieCands.slice(0, 2),
+                ].slice(0, 4);
+            } else {
+                heroSlides = items.slice(0, 4);
+            }
             hero.style.display = 'flex';
 
+            renderHeroDots();
+
+            if (heroCurrentSlideIndex >= heroSlides.length) {
+                heroCurrentSlideIndex = 0;
+            }
+            displayHeroSlide(heroCurrentSlideIndex, false);
+
+            // 3-second auto-rotation
+            if (heroTimer) clearInterval(heroTimer);
+            if (heroSlides.length > 1) {
+                heroTimer = setInterval(() => {
+                    if (!heroIsPaused && document.visibilityState !== 'hidden') {
+                        nextHeroSlide();
+                    }
+                }, 3000);
+            }
+        }
+
+        function renderHeroDots() {
+            const dotsContainer = document.getElementById('heroDotsContainer');
+            if (!dotsContainer) return;
+            if (!heroSlides || heroSlides.length <= 1) {
+                dotsContainer.style.display = 'none';
+                dotsContainer.innerHTML = '';
+                return;
+            }
+
+            dotsContainer.style.display = 'flex';
+            dotsContainer.innerHTML = heroSlides.map((item, idx) => `
+                <button type="button" class="hero-dot ${idx === heroCurrentSlideIndex ? 'active' : ''}" 
+                        onclick="goToHeroSlide(${idx})" 
+                        title="${escapeHtml(item.display_title || item.title)}">
+                </button>
+            `).join('');
+        }
+
+        function displayHeroSlide(index, animate = true) {
+            if (!heroSlides || heroSlides.length === 0) return;
+            heroCurrentSlideIndex = (index + heroSlides.length) % heroSlides.length;
+            heroFeaturedMedia = heroSlides[heroCurrentSlideIndex];
+            if (!heroFeaturedMedia) return;
+
             const bgUrl = heroFeaturedMedia.backdrop_path || heroFeaturedMedia.poster_path || `thumb.php?id=${heroFeaturedMedia.id}&type=backdrop`;
-            document.getElementById('heroBackdrop').style.backgroundImage = `url('${bgUrl}')`;
-            document.getElementById('heroTitle').textContent = heroFeaturedMedia.title;
-            document.getElementById('heroTypeBadge').textContent = (heroFeaturedMedia.type || 'Media').toUpperCase();
-            document.getElementById('heroRatingBadge').innerHTML = `★ ${heroFeaturedMedia.rating || '7.8'}`;
-            document.getElementById('heroEpBadge').textContent = heroFeaturedMedia.episode_count ? `${heroFeaturedMedia.episode_count} Episodes` : (heroFeaturedMedia.year || 'HD');
-            document.getElementById('heroOverview').textContent = heroFeaturedMedia.overview || 'Experience high-definition offline media streaming directly from your local library.';
+            const layerA = document.getElementById('heroBackdropA');
+            const layerB = document.getElementById('heroBackdropB');
+            const content = document.getElementById('heroContent');
+
+            // Double buffered crossfade
+            if (layerA && layerB) {
+                if (heroActiveLayerIsA) {
+                    layerB.style.backgroundImage = `url('${bgUrl}')`;
+                    layerB.style.opacity = '1';
+                    layerA.style.opacity = '0';
+                    heroActiveLayerIsA = false;
+                } else {
+                    layerA.style.backgroundImage = `url('${bgUrl}')`;
+                    layerA.style.opacity = '1';
+                    layerB.style.opacity = '0';
+                    heroActiveLayerIsA = true;
+                }
+            }
+
+            // Crossfade text smoothly
+            if (content && animate) {
+                content.style.opacity = '0';
+                content.style.transform = 'translateY(5px)';
+                setTimeout(() => {
+                    populateHeroContent(heroFeaturedMedia);
+                    content.style.opacity = '1';
+                    content.style.transform = 'translateY(0)';
+                }, 180);
+            } else {
+                populateHeroContent(heroFeaturedMedia);
+            }
+
+            // Update active dot
+            const dots = document.querySelectorAll('.hero-dot');
+            dots.forEach((dot, idx) => {
+                dot.classList.toggle('active', idx === heroCurrentSlideIndex);
+            });
+        }
+
+        function populateHeroContent(media) {
+            const title = media.display_title || media.title;
+            document.getElementById('heroTitle').textContent = title;
+            document.getElementById('heroTypeBadge').textContent = (media.type || 'Media').toUpperCase();
+            document.getElementById('heroRatingBadge').innerHTML = `★ ${media.rating || '8.0'}`;
+            document.getElementById('heroEpBadge').textContent = media.episode_count ? `${media.episode_count} Episodes` : (media.year || 'HD');
+            document.getElementById('heroOverview').textContent = media.overview || 'Experience high-definition offline media streaming directly from your local library.';
+
+            const heroWatchedBadge = document.getElementById('heroWatchedBadge');
+            if (heroWatchedBadge) {
+                if (media.watch_state === 'watched') {
+                    heroWatchedBadge.style.display = 'inline-flex';
+                    heroWatchedBadge.querySelector('span').textContent = (media.type === 'series' || media.type === 'anime') ? 'All Watched' : 'Watched';
+                } else if (media.watched_count && media.watched_count > 0) {
+                    heroWatchedBadge.style.display = 'inline-flex';
+                    heroWatchedBadge.querySelector('span').textContent = `${media.watched_count}/${media.episode_count} Watched`;
+                } else {
+                    heroWatchedBadge.style.display = 'none';
+                }
+            }
+        }
+
+        function nextHeroSlide() {
+            displayHeroSlide(heroCurrentSlideIndex + 1, true);
+        }
+
+        function goToHeroSlide(index) {
+            displayHeroSlide(index, true);
+            if (heroTimer) clearInterval(heroTimer);
+            if (heroSlides.length > 1) {
+                heroTimer = setInterval(() => {
+                    if (!heroIsPaused && document.visibilityState !== 'hidden') {
+                        nextHeroSlide();
+                    }
+                }, 3000);
+            }
+        }
+
+        function pauseHeroSlideshow() {
+            heroIsPaused = true;
+        }
+
+        function resumeHeroSlideshow() {
+            heroIsPaused = false;
         }
 
         function launchHeroPlay() {
@@ -2651,62 +4006,136 @@ require_once 'db.php';
         }
 
         // ── Catalog Rendering ──
-        function renderCatalog(items) {
-            const grid = document.getElementById('catalogGrid');
+        function renderMediaCardHtml(m) {
+            const isWatched = (m.watch_state === 'watched');
+            const isSeries = isSeriesLikeItem(m);
+            const progressPct = isWatched ? 100 : (m.progress_pct || 0);
+            const hasProgress = isWatched || (progressPct > 0);
+            const epCount = parseInt(m.episode_count || 1, 10);
+            const titleText = m.display_title || m.series_name || m.title;
+
+            return `
+                <div class="media-card" onclick="openShowcaseView(${m.id})">
+                    <div class="card-thumb-wrap">
+                        <img src="${m.poster_path || 'thumb.php?id=' + m.id + '&type=poster'}" class="card-poster" loading="lazy" onerror="this.src='icon.png'">
+                        
+                        <!-- Badges Top-Left: Type Tag, Episode Count & Watched Indicator -->
+                        <div class="card-badges-left">
+                            <span class="card-badge-top">${m.type || 'Movie'}</span>
+                            ${isSeries ? `<span class="card-ep-count-badge">${epCount} ${epCount === 1 ? 'EP' : 'EPS'}</span>` : ''}
+                            ${isWatched ? `
+                                <span class="card-badge-watched">
+                                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                                    <span>Watched</span>
+                                </span>
+                            ` : (isSeries && m.watched_count > 0 ? `
+                                <span class="card-badge-progress">${m.watched_count}/${epCount}</span>
+                            ` : '')}
+                        </div>
+
+                        <!-- Rating Top-Right -->
+                        ${m.rating ? `<span class="card-rating-top"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>${m.rating}</span>` : ''}
+
+                        <!-- Quick 1-Click Toggle Watched (Bottom Left) -->
+                        <button type="button" class="card-watch-toggle-btn ${isWatched ? 'is-watched' : ''}" 
+                                onclick="event.stopPropagation(); quickToggleWatched(${m.id}, '${isWatched ? 'unwatched' : 'watched'}', ${m.is_series_group ? 1 : 0}, '${escapeHtml(titleText)}')" 
+                                title="${isWatched ? 'Mark as Unwatched' : 'Mark as Watched'}">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                        </button>
+
+                        <!-- Return to Queue Button (Bottom Right) -->
+                        <button type="button" class="card-return-btn" 
+                                onclick="event.stopPropagation(); promptReturnToQueue(${m.id}, '${escapeHtml(titleText)}', '${m.type}', ${epCount})" 
+                                title="Send back to Review Queue">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 14 4 9 9 4"></polyline><path d="M20 20v-7a4 4 0 0 0-4-4H4"></path></svg>
+                        </button>
+
+                        <!-- Progress Fill Bar -->
+                        ${hasProgress ? `
+                            <div class="card-progress-track">
+                                <div class="card-progress-fill ${isWatched ? 'complete' : ''}" style="width: ${progressPct}%"></div>
+                            </div>
+                        ` : ''}
+                    </div>
+                    <div class="card-details">
+                        <div class="card-title" title="${escapeHtml(titleText)}">${escapeHtml(titleText)}</div>
+                        <div class="card-meta">
+                            <span>${isSeries ? `${epCount} ${epCount === 1 ? 'Episode' : 'Episodes'}${m.year ? ' • ' + m.year : ''}` : (m.year || 'HD')}</span>
+                            ${isWatched ? '<span style="color: #10b981; font-weight: 700;">✓ Watched</span>' : (m.runtime ? `<span>${m.runtime}m</span>` : (m.file_size && !isSeries ? `<span>${formatBytes(m.file_size)}</span>` : ''))}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderCatalog(items, options = {}) {
+            const container = document.getElementById('catalogGrid');
             const notice = document.getElementById('catalogEmptyNotice');
-            if (!grid) return;
+            if (!container) return;
 
             updateCatalogHero(items);
 
             if (!items || items.length === 0) {
-                grid.innerHTML = '';
+                container.innerHTML = '';
                 if (notice) notice.style.display = 'block';
                 return;
             }
 
             if (notice) notice.style.display = 'none';
-            grid.innerHTML = items.map(m => `
-                <div class="media-card" onclick="openShowcaseView(${m.id})">
-                    <div class="card-thumb-wrap">
-                        <img src="${m.poster_path || 'thumb.php?id=' + m.id + '&type=poster'}" class="card-poster" loading="lazy" onerror="this.src='icon.png'">
-                        <span class="card-badge-top">${m.type || 'Movie'}</span>
-                        ${m.rating ? `<span class="card-rating-top"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>${m.rating}</span>` : ''}
-                    </div>
-                    <div class="card-details">
-                        <div class="card-title" title="${escapeHtml(m.title)}">${escapeHtml(m.title)}</div>
-                        <div class="card-meta">
-                            <span>${m.year || (m.type === 'series' ? 'Series' : 'HD')}</span>
-                            <span>${m.runtime ? m.runtime + 'm' : (m.file_size ? formatBytes(m.file_size) : '')}</span>
+
+            if (options.groupedShelves) {
+                const seriesItems = items.filter(isSeriesLikeItem);
+                const movieItems = items.filter(m => !isSeriesLikeItem(m));
+                const totalEpisodes = seriesItems.reduce((acc, s) => acc + parseInt(s.episode_count || 1, 10), 0);
+                let html = '';
+
+                if (seriesItems.length > 0) {
+                    html += `
+                        <div class="catalog-shelf">
+                            <div class="catalog-shelf-header">
+                                <div class="catalog-shelf-title">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--primary-rose)" stroke-width="2.2"><rect width="20" height="15" x="2" y="7" rx="2" ry="2"></rect><polyline points="17 2 12 7 7 2"></polyline></svg>
+                                    <span>Series &amp; Anime</span>
+                                    <span class="catalog-shelf-badge">${seriesItems.length} Show${seriesItems.length === 1 ? '' : 's'}</span>
+                                </div>
+                                <span class="catalog-shelf-sub">${totalEpisodes} total episodes on SSD</span>
+                            </div>
+                            <div class="grid-container">${seriesItems.map(renderMediaCardHtml).join('')}</div>
                         </div>
-                    </div>
-                </div>
-            `).join('');
+                    `;
+                }
+
+                if (movieItems.length > 0) {
+                    html += `
+                        <div class="catalog-shelf">
+                            <div class="catalog-shelf-header">
+                                <div class="catalog-shelf-title">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--primary-rose)" stroke-width="2.2"><rect width="18" height="18" x="3" y="3" rx="2"></rect><line x1="7" y1="3" x2="7" y2="21"></line><line x1="17" y1="3" x2="17" y2="21"></line><line x1="3" y1="12" x2="21" y2="12"></line></svg>
+                                    <span>Movies</span>
+                                    <span class="catalog-shelf-badge">${movieItems.length} Title${movieItems.length === 1 ? '' : 's'}</span>
+                                </div>
+                                <span class="catalog-shelf-sub">Standalone films</span>
+                            </div>
+                            <div class="grid-container">${movieItems.map(renderMediaCardHtml).join('')}</div>
+                        </div>
+                    `;
+                }
+                container.innerHTML = html;
+            } else {
+                container.innerHTML = `<div class="grid-container">${items.map(renderMediaCardHtml).join('')}</div>`;
+            }
         }
 
         function filterCatalog(type, btn) {
+            activeCatalogFilter = type || 'all';
             document.querySelectorAll('.type-pill').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-
-            if (type === 'all') {
-                renderCatalog(catalogMovies);
-            } else {
-                const filtered = catalogMovies.filter(m => (m.type || 'movie').toLowerCase() === type);
-                renderCatalog(filtered);
-            }
+            if (btn) btn.classList.add('active');
+            applyCatalogView();
         }
 
         function handleSearch(query) {
-            const q = query.trim().toLowerCase();
-            if (!q) {
-                renderCatalog(catalogMovies);
-                return;
-            }
-            const results = catalogMovies.filter(m => 
-                (m.title && m.title.toLowerCase().includes(q)) ||
-                (m.overview && m.overview.toLowerCase().includes(q)) ||
-                (m.genres && m.genres.toLowerCase().includes(q))
-            );
-            renderCatalog(results);
+            activeSearchQuery = (query || '').trim().toLowerCase();
+            applyCatalogView();
         }
 
         let currentEpisodesLayoutMode = localStorage.getItem('mflix_ep_layout') || 'auto';
@@ -2734,6 +4163,8 @@ require_once 'db.php';
             if (!item) return;
 
             currentShowcaseItem = item;
+            playerDeckEpisodes = [];
+            currentShowcaseEpisodes = [];
             
             // Populate Backdrop & Poster
             const posterUrl = item.poster_path || `thumb.php?id=${item.id}&type=poster`;
@@ -2751,6 +4182,30 @@ require_once 'db.php';
             document.getElementById('showcaseYearPill').textContent = item.year || "2026";
             document.getElementById('showcaseTypePill').textContent = (item.type || 'Movie').toUpperCase();
             document.getElementById('showcaseGenresPill').textContent = item.genres || "Cinema, Offline";
+
+            // Update Watched Status in Showcase
+            const isItemWatched = (item.watch_state === 'watched');
+            const watchedPill = document.getElementById('showcaseWatchedPill');
+            const watchedPillText = document.getElementById('showcaseWatchedPillText');
+            const watchToggleBtn = document.getElementById('showcaseWatchToggleBtn');
+            const watchToggleText = document.getElementById('showcaseWatchToggleText');
+
+            if (watchedPill && watchedPillText) {
+                if (isItemWatched) {
+                    watchedPill.style.display = 'inline-flex';
+                    watchedPillText.textContent = (item.type === 'series' || item.type === 'anime') ? 'All Watched' : 'Watched';
+                } else if (item.watched_count && item.watched_count > 0) {
+                    watchedPill.style.display = 'inline-flex';
+                    watchedPillText.textContent = `${item.watched_count}/${item.episode_count} Watched`;
+                } else {
+                    watchedPill.style.display = 'none';
+                }
+            }
+
+            if (watchToggleBtn && watchToggleText) {
+                watchToggleBtn.classList.toggle('is-watched', isItemWatched);
+                watchToggleText.textContent = isItemWatched ? 'Mark Unwatched' : 'Mark Watched';
+            }
 
             // If TV Series or Anime, load episodes
             const epSection = document.getElementById('showcaseEpisodesSection');
@@ -2862,7 +4317,7 @@ require_once 'db.php';
                                 <div class="ep-play-overlay">
                                     <svg width="22" height="22" viewBox="0 0 24 24" fill="#ffffff"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
                                 </div>
-                                ${pct > 0 ? `<div class="ep-card-progress"><div class="ep-card-progress-bar" style="width:${pct}%"></div></div>` : ''}
+                                ${(isWatched || pct > 0) ? `<div class="ep-card-progress"><div class="ep-card-progress-bar" style="width:${isWatched ? 100 : pct}%; ${isWatched ? 'background:#10b981;' : ''}"></div></div>` : ''}
                             </div>
                             <div class="ep-row-info">
                                 <div class="ep-row-title" title="${escapeHtml(ep.title)}">${escapeHtml(ep.title)}</div>
@@ -2872,6 +4327,14 @@ require_once 'db.php';
                                 </div>
                             </div>
                             <div class="ep-row-action">
+                                <button type="button" class="ep-row-watch-btn ${isWatched ? 'is-watched' : ''}" onclick="event.stopPropagation(); toggleEpisodeWatched(${ep.id}, '${isWatched ? 'unwatched' : 'watched'}')" title="${isWatched ? 'Mark as Unwatched' : 'Mark as Watched'}">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                                    <span>${isWatched ? 'Watched' : 'Mark'}</span>
+                                </button>
+                                <button type="button" class="ep-row-return-btn" onclick="event.stopPropagation(); returnSpecificEpisodeToQueue(${ep.id}, '${escapeHtml(ep.title)}')" title="Return this episode to Review Queue">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 14 4 9 9 4"></polyline><path d="M20 20v-7a4 4 0 0 0-4-4H4"></path></svg>
+                                    <span style="font-size: 0.75rem; margin-left: 3px;">Review</span>
+                                </button>
                                 <button type="button" class="ep-row-play-btn" title="Watch Episode ${epNum}">
                                     <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
                                     <span>Play</span>
@@ -2897,10 +4360,22 @@ require_once 'db.php';
                             <div class="ep-thumb-wrap">
                                 <img src="${posterSrc}" class="ep-thumb-img" onerror="this.src='icon.png'">
                                 <span class="ep-num-badge">EP ${epNum}</span>
+                                ${isWatched ? `
+                                    <span class="ep-watched-overlay-badge">
+                                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                                        <span>Watched</span>
+                                    </span>
+                                ` : ''}
+                                <button type="button" class="ep-card-watch-toggle-btn ${isWatched ? 'is-watched' : ''}" onclick="event.stopPropagation(); toggleEpisodeWatched(${ep.id}, '${isWatched ? 'unwatched' : 'watched'}')" title="${isWatched ? 'Mark as Unwatched' : 'Mark as Watched'}">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                                </button>
+                                <button type="button" class="ep-card-return-btn" onclick="event.stopPropagation(); returnSpecificEpisodeToQueue(${ep.id}, '${escapeHtml(ep.title)}')" title="Return this episode to Review Queue">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 14 4 9 9 4"></polyline><path d="M20 20v-7a4 4 0 0 0-4-4H4"></path></svg>
+                                </button>
                                 <div class="ep-play-overlay">
                                     <svg width="28" height="28" viewBox="0 0 24 24" fill="#ffffff"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
                                 </div>
-                                ${pct > 0 ? `<div class="ep-card-progress"><div class="ep-card-progress-bar" style="width:${pct}%"></div></div>` : ''}
+                                ${(isWatched || pct > 0) ? `<div class="ep-card-progress"><div class="ep-card-progress-bar" style="width:${isWatched ? 100 : pct}%; ${isWatched ? 'background:#10b981;' : ''}"></div></div>` : ''}
                             </div>
                             <div class="ep-details">
                                 <div class="ep-title" title="${escapeHtml(ep.title)}">${escapeHtml(ep.title)}</div>
@@ -2938,13 +4413,374 @@ require_once 'db.php';
             }
         }
 
+        // ── Send / Return to Review Queue Engine ──
+        async function sendCurrentShowcaseToQueue() {
+            if (!currentShowcaseItem) return;
+            const item = currentShowcaseItem;
+            const isSeries = (item.type === 'series' || item.type === 'anime');
+            const epCount = currentShowcaseEpisodes ? currentShowcaseEpisodes.length : (item.episode_count || 1);
+
+            let allEpisodes = false;
+            if (isSeries && epCount > 1) {
+                const choice = confirm(`Return series "${item.display_title || item.series_name || item.title}" to Review Queue?\n\n• Click [OK] to return ALL ${epCount} episodes.\n• Click [Cancel] to return ONLY 1 episode.`);
+                allEpisodes = choice;
+            } else {
+                if (!confirm(`Return "${item.display_title || item.title}" back to the Review Queue for metadata edits or fixes?`)) {
+                    return;
+                }
+            }
+
+            await executeReturnToQueue(item.id, allEpisodes);
+        }
+
+        async function promptReturnToQueue(movieId, title, type, epCount) {
+            const isSeries = (type === 'series' || type === 'anime');
+            let allEpisodes = false;
+            if (isSeries && epCount > 1) {
+                const choice = confirm(`Return series "${title}" to Review Queue?\n\n• Click [OK] to return ALL ${epCount} episodes.\n• Click [Cancel] to return ONLY 1 episode.`);
+                allEpisodes = choice;
+            } else {
+                if (!confirm(`Return "${title}" back to the Review Queue?`)) {
+                    return;
+                }
+            }
+
+            await executeReturnToQueue(movieId, allEpisodes);
+        }
+
+        async function returnSpecificEpisodeToQueue(episodeId, epTitle) {
+            if (!confirm(`Return episode "${epTitle}" back to Review Queue?`)) return;
+            await executeReturnToQueue(episodeId, false);
+        }
+
+        async function executeReturnToQueue(movieId, allEpisodes) {
+            try {
+                const res = await fetch('api.php?action=send_to_queue', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        id: movieId,
+                        all_episodes: allEpisodes ? 1 : 0
+                    })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    await Promise.all([loadCatalog(), loadQueue(), loadExistingSeries()]);
+                    switchView('queue');
+                    if (data.first_queue_id) {
+                        openReviewModal(data.first_queue_id);
+                    }
+                } else {
+                    alert('Could not return to review: ' + (data.error || 'Server error'));
+                }
+            } catch(e) {
+                console.error(e);
+                alert('Request failed: ' + e.message);
+            }
+        }
+
+        // ── Watch State & Progress Tracking Engine ──
+        let lastProgressSaveTime = 0;
+        let hasMarkedCurrentWatched = false;
+
+        async function quickToggleWatched(movieId, targetState, isSeriesGroup, title) {
+            let allEpisodes = false;
+            if (isSeriesGroup) {
+                allEpisodes = true;
+            }
+
+            try {
+                const res = await fetch('api.php?action=set_watch_state', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        id: movieId,
+                        state: targetState,
+                        all_episodes: allEpisodes ? 1 : 0
+                    })
+                });
+                const data = await res.json();
+                if (data.ok || data.success) {
+                    await loadCatalog();
+                }
+            } catch(e) {
+                console.error("Watch state update failed", e);
+            }
+        }
+
+        async function toggleCurrentShowcaseWatched() {
+            if (!currentShowcaseItem) return;
+            const item = currentShowcaseItem;
+            const isSeries = (item.type === 'series' || item.type === 'anime');
+            const isCurrentlyWatched = (item.watch_state === 'watched');
+            const newState = isCurrentlyWatched ? 'unwatched' : 'watched';
+
+            let allEpisodes = true;
+            if (isSeries && currentShowcaseEpisodes && currentShowcaseEpisodes.length > 1) {
+                allEpisodes = confirm(`${newState === 'watched' ? 'Mark' : 'Unmark'} ALL ${currentShowcaseEpisodes.length} episodes as ${newState}?\n\n• Click [OK] for entire series\n• Click [Cancel] for current active episode only`);
+            }
+
+            const targetId = allEpisodes ? item.id : (currentActiveEpisode ? currentActiveEpisode.id : item.id);
+
+            try {
+                const res = await fetch('api.php?action=set_watch_state', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        id: targetId,
+                        state: newState,
+                        all_episodes: allEpisodes ? 1 : 0
+                    })
+                });
+                const data = await res.json();
+                if (data.ok || data.success) {
+                    await loadCatalog();
+                    const updatedItem = catalogMovies.find(m => m.id == item.id) || item;
+                    currentShowcaseItem = updatedItem;
+                    if (isSeries) {
+                        await loadShowcaseEpisodes(updatedItem);
+                    }
+                    openShowcaseView(updatedItem.id);
+                }
+            } catch(e) {
+                console.error("Showcase watch toggle failed", e);
+            }
+        }
+
+        async function toggleEpisodeWatched(episodeId, targetState) {
+            try {
+                const res = await fetch('api.php?action=set_watch_state', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        id: episodeId,
+                        state: targetState,
+                        all_episodes: 0
+                    })
+                });
+                const data = await res.json();
+                if (data.ok || data.success) {
+                    await loadCatalog();
+                    if (currentShowcaseItem) {
+                        await loadShowcaseEpisodes(currentShowcaseItem);
+                        const updatedItem = catalogMovies.find(m => m.id == currentShowcaseItem.id) || currentShowcaseItem;
+                        openShowcaseView(updatedItem.id);
+                    }
+                }
+            } catch(e) {
+                console.error("Episode watch toggle failed", e);
+            }
+        }
+
+        async function markMediaAsWatchedSilently(movieId) {
+            try {
+                await fetch('api.php?action=set_watch_state', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id: movieId, state: 'watched' })
+                });
+                loadCatalog();
+            } catch(e) {}
+        }
+
+        async function saveVideoProgressSilently(movieId, position, duration) {
+            try {
+                await fetch('api.php?action=progress', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id: movieId, position, duration })
+                });
+            } catch(e) {}
+        }
+
         // ── BESPOKE CINEMA VIDEO PLAYER ENGINE ──
-        function startVideoPlayback(mediaItem) {
+        function setPlayerLoading(show, text = 'Loading stream...') {
+            const overlay = document.getElementById('playerLoadingOverlay');
+            const label = document.getElementById('playerLoadingText');
+            if (label && text) label.textContent = text;
+            if (overlay) overlay.classList.toggle('visible', !!show);
+        }
+
+        function setPlayerError(show, msg = '') {
+            const overlay = document.getElementById('playerErrorOverlay');
+            const msgEl = document.getElementById('playerErrorMsg');
+            if (msgEl && msg) msgEl.textContent = msg;
+            if (overlay) overlay.classList.toggle('visible', !!show);
+        }
+
+        function updateCompatModeUI() {
+            const pill = document.getElementById('compatModePill');
+            const lbl = document.getElementById('compatModeLabel');
+            if (pill) pill.classList.toggle('checked', currentStreamCompatMode);
+            if (lbl) lbl.textContent = currentStreamCompatMode ? 'Decode: HW Compat' : 'Decode: Auto';
+        }
+
+        function buildStreamUrl(mediaId, { forceCompat = false, startSec = 0, audioTrack = 0, quality = 'auto' } = {}) {
+            const params = new URLSearchParams();
+            params.set('id', String(mediaId));
+            if (startSec > 2) params.set('start', String(Math.floor(startSec)));
+            if (audioTrack > 0) params.set('audio_track', String(audioTrack));
+            if (quality && quality !== 'auto') params.set('quality', quality);
+            if (forceCompat) {
+                params.set('force_transcode', '1');
+            } else if (detectBrowserHevcSupport()) {
+                params.set('hevc', '1');
+            }
+            return `stream.php?${params.toString()}`;
+        }
+
+        function setPlayerEnded(show) {
+            const overlay = document.getElementById('playerEndedOverlay');
+            if (overlay) overlay.classList.toggle('visible', !!show);
+            if (!show && endedCountdownTimer) {
+                clearInterval(endedCountdownTimer);
+                endedCountdownTimer = null;
+            }
+        }
+
+        function resumeFromInterruptedPosition() {
+            if (!currentPlayingMedia) return;
+            const resumeAt = Math.max(0, lastKnownPlaybackPos || ((isFinite(video.currentTime) ? video.currentTime : 0) + streamStartOffset));
+            startVideoPlayback(currentPlayingMedia, true, resumeAt > 2 ? resumeAt : 0, {
+                keepTrack: true,
+                keepQuality: true,
+                forceHls: true,
+                loadingMsg: `Resuming via GPU HLS at ${formatTime(resumeAt)}...`,
+            });
+        }
+
+        function replayCurrentMedia() {
+            if (!currentPlayingMedia) return;
+            setPlayerEnded(false);
+            if (activeStreamUsingHls || (isFinite(video.duration) && video.duration > 0 && streamStartOffset === 0)) {
+                video.currentTime = 0;
+                video.play().catch(() => {});
+            } else {
+                startVideoPlayback(currentPlayingMedia, currentStreamCompatMode, 0, {
+                    keepTrack: true,
+                    keepQuality: true,
+                });
+            }
+        }
+
+        function playNextFromEndedOverlay() {
+            setPlayerEnded(false);
+            playNextEpisode();
+        }
+
+        function showPlayerEndedOverlay() {
+            setPlayerEnded(true);
+            showPlayerControls();
+            const badge = document.getElementById('playerEndedBadge');
+            const titleEl = document.getElementById('playerEndedTitle');
+            const subEl = document.getElementById('playerEndedSub');
+            const nextBtn = document.getElementById('playerEndedNextBtn');
+
+            const isSeries = currentPlayingMedia && (currentPlayingMedia.type === 'series' || currentPlayingMedia.type === 'anime' || currentPlayingMedia.series_name);
+            let nextEp = null;
+            if (isSeries && playerDeckEpisodes && playerDeckEpisodes.length > 1) {
+                const idx = playerDeckEpisodes.findIndex(e => e.id == currentPlayingMedia.id);
+                if (idx >= 0 && idx < playerDeckEpisodes.length - 1) {
+                    nextEp = playerDeckEpisodes[idx + 1];
+                }
+            }
+
+            if (nextEp) {
+                if (badge) badge.textContent = '✓ Episode Complete';
+                if (titleEl) titleEl.textContent = `Up Next: ${nextEp.title}`;
+                if (nextBtn) {
+                    nextBtn.style.display = 'inline-flex';
+                    nextBtn.querySelector('span').textContent = 'Play Next Now';
+                }
+                if (autoNextEnabled) {
+                    let secs = 5;
+                    if (subEl) subEl.textContent = `Playing next episode automatically in ${secs}s...`;
+                    endedCountdownTimer = setInterval(() => {
+                        secs -= 1;
+                        if (secs <= 0) {
+                            clearInterval(endedCountdownTimer);
+                            endedCountdownTimer = null;
+                            playNextFromEndedOverlay();
+                        } else if (subEl) {
+                            subEl.textContent = `Playing next episode automatically in ${secs}s...`;
+                        }
+                    }, 1000);
+                } else if (subEl) {
+                    subEl.textContent = 'Episode finished. Click Play Next when ready.';
+                }
+            } else {
+                if (nextBtn) nextBtn.style.display = 'none';
+                if (badge) badge.textContent = isSeries ? '✓ Series Finished' : '✓ Movie Finished';
+                if (titleEl) titleEl.textContent = currentPlayingMedia ? currentPlayingMedia.title : 'Playback Finished';
+                const dur = getEffectiveDuration();
+                if (subEl) subEl.textContent = dur > 0
+                    ? `Completed (${formatTime(dur)}) and marked as Watched.`
+                    : 'You reached the end of this video — marked as Watched.';
+            }
+        }
+
+        function toggleCompatStreamMode() {
+            if (!currentPlayingMedia) return;
+            const resumeAt = (isFinite(video.currentTime) ? video.currentTime : 0) + streamStartOffset;
+            startVideoPlayback(currentPlayingMedia, !currentStreamCompatMode, resumeAt > 3 ? resumeAt : 0, {
+                keepTrack: true,
+                keepQuality: true,
+            });
+        }
+
+        function changeStreamQuality(newQuality) {
+            currentStreamQuality = newQuality || 'auto';
+            if (!currentPlayingMedia) return;
+            const resumeAt = (isFinite(video.currentTime) ? video.currentTime : 0) + streamStartOffset;
+            startVideoPlayback(currentPlayingMedia, currentStreamCompatMode, resumeAt > 3 ? resumeAt : 0, {
+                keepTrack: true,
+                keepQuality: true,
+                loadingMsg: `Switching quality to ${currentStreamQuality.toUpperCase()} (GPU accelerated)...`,
+            });
+        }
+
+        function retryCurrentWithCompat() {
+            if (!currentPlayingMedia) return;
+            startVideoPlayback(currentPlayingMedia, true, 0, { keepTrack: true, keepQuality: true, forceHls: true });
+        }
+
+        function retryCurrentNative() {
+            if (!currentPlayingMedia) return;
+            startVideoPlayback(currentPlayingMedia, false, 0, { keepTrack: true, keepQuality: true });
+        }
+
+        async function startVideoPlayback(mediaItem, forceCompat = false, explicitStartSec = null, opts = {}) {
+            const myToken = ++playbackStartToken;
             switchView('player');
+            isIntentionalStop = false;
+            destroyHlsPlayer();
+            setPlayerEnded(false);
+            setPlayerError(false);
+
+            const sameMedia = currentPlayingMedia && currentPlayingMedia.id == mediaItem.id;
             currentPlayingMedia = mediaItem;
             currentActiveEpisode = mediaItem;
-            currentAudioTrackIndex = 0;
-            activeSubtitleTrackId = null;
+            if (!opts.keepTrack || !sameMedia) {
+                currentAudioTrackIndex = 0;
+                activeSubtitleTrackId = null;
+                prematureRecoverCount = 0;
+                currentExactDurationSec = 0;
+            }
+            if (!opts.keepQuality || !sameMedia) {
+                currentStreamQuality = 'auto';
+                const qSel = document.getElementById('playerQualitySelect');
+                if (qSel) qSel.value = 'auto';
+            }
+            currentStreamCompatMode = !!forceCompat;
+            currentStreamAutoRetried = !!forceCompat;
+            hasMarkedCurrentWatched = (mediaItem.watch_state === 'watched');
+            lastProgressSaveTime = 0;
+
+            updateCompatModeUI();
+            setPlayerLoading(
+                true,
+                opts.loadingMsg || (forceCompat ? 'Starting Intel VAAPI GPU stream...' : 'Preparing stream...')
+            );
 
             document.getElementById('playerTitleDisplay').textContent = mediaItem.title;
 
@@ -2967,22 +4803,202 @@ require_once 'db.php';
             // Load Series Paginated Episode Deck
             loadPlayerEpisodesDeck(mediaItem);
 
-            // Load Dual Audio Streams & Subtitles
-            loadMediaTracks(mediaItem.id);
+            // Detach any stale resume listener before switching video source
+            if (pendingResumeHandler) {
+                video.removeEventListener('loadedmetadata', pendingResumeHandler);
+                pendingResumeHandler = null;
+            }
 
-            const streamUrl = `stream.php?id=${mediaItem.id}`;
+            // Fetch media tracks + exact duration + HLS recommendation BEFORE selecting stream transport
+            if (!sameMedia || !opts.keepTrack || !currentAvailableTracks.video_info) {
+                await loadMediaTracks(mediaItem.id);
+                if (myToken !== playbackStartToken) return;
+            } else {
+                renderAudioTracksMenu();
+            }
+
+            const vInfo = currentAvailableTracks.video_info || {};
+            if (vInfo.duration_sec && vInfo.duration_sec > 0) {
+                currentExactDurationSec = parseFloat(vInfo.duration_sec);
+            }
+
+            // Compute resume position safely
+            const savedPos = (explicitStartSec !== null) ? explicitStartSec : parseFloat(mediaItem.position || 0);
+            const savedDur = Math.max(currentExactDurationSec, parseFloat(mediaItem.duration || 0), (parseFloat(mediaItem.runtime || 0) * 60));
+            const shouldResume = (explicitStartSec !== null && explicitStartSec > 2)
+                || (savedPos > 15 && savedDur > 60 && savedPos < (savedDur * 0.9));
+            const targetStartSec = shouldResume ? Math.max(0, savedPos) : 0;
+            lastKnownPlaybackPos = targetStartSec;
+
+            // Decide transport:
+            // On-Demand Intel VAAPI HLS for HEVC/MKV/10-bit/HE-AAC/L3.1/Dual-Audio/Quality changes (exact duration, instant seek, zero cutoffs!)
+            // Direct HTTP 206 Byte-Range only for clean native H.264+AAC-LC MP4/WebM on Track 0 Auto quality.
+            const hlsJsSupported = (typeof Hls !== 'undefined' && Hls.isSupported());
+            const nativeHlsSupported = !hlsJsSupported && Boolean(video.canPlayType('application/vnd.apple.mpegurl'));
+            const canUseHls = Boolean(vInfo.hls_available) && (hlsJsSupported || nativeHlsSupported);
+            const wantsHls = canUseHls && (
+                Boolean(vInfo.use_hls)
+                || Boolean(forceCompat)
+                || Boolean(opts.forceHls)
+                || currentAudioTrackIndex > 0
+                || currentStreamQuality !== 'auto'
+            );
+
+            if (wantsHls) {
+                activeStreamUsingHls = true;
+                streamStartOffset = 0;
+                updatePlayerHwBadge(vInfo);
+                setPlayerLoading(true, opts.loadingMsg || (vInfo.hw_accel ? 'Starting Intel GPU HLS stream...' : 'Starting seekable HLS stream...'));
+
+                const hlsParams = new URLSearchParams({
+                    action: 'playlist',
+                    id: String(mediaItem.id),
+                    audio_track: String(currentAudioTrackIndex),
+                    quality: currentStreamQuality || 'auto',
+                    compat: forceCompat ? '1' : '0',
+                });
+                const playlistUrl = `hls.php?${hlsParams.toString()}`;
+
+                if (hlsJsSupported) {
+                    let netRetries = 0;
+                    let mediaRecovered = false;
+                    hlsInstance = new Hls({
+                        enableWorker: true,
+                        lowLatencyMode: false,
+                        startPosition: targetStartSec > 2 ? targetStartSec : -1,
+                        maxBufferLength: 30,
+                        maxMaxBufferLength: 60,
+                        backBufferLength: 30,
+                        fragLoadingTimeOut: 30000,
+                        fragLoadingMaxRetry: 6,
+                        fragLoadingRetryDelay: 800,
+                        manifestLoadingTimeOut: 15000,
+                        levelLoadingTimeOut: 15000,
+                    });
+                    hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
+                        if (myToken !== playbackStartToken) return;
+                        if (audioCtx && audioCtx.state === 'suspended') {
+                            audioCtx.resume().catch(() => {});
+                        }
+                        video.play().catch(e => {
+                            if (e && e.name === 'NotAllowedError') {
+                                setPlayerLoading(false);
+                                showPlayerControls();
+                            }
+                        });
+                    });
+                    hlsInstance.on(Hls.Events.ERROR, (event, data) => {
+                        if (isIntentionalStop || myToken !== playbackStartToken) return;
+                        if (data && data.fatal) {
+                            if (data.type === Hls.ErrorTypes.NETWORK_ERROR && netRetries < 3) {
+                                netRetries++;
+                                setPlayerLoading(true, `Reconnecting stream (${netRetries}/3)...`);
+                                hlsInstance?.startLoad();
+                                return;
+                            }
+                            if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !mediaRecovered) {
+                                mediaRecovered = true;
+                                hlsInstance?.recoverMediaError();
+                                return;
+                            }
+                            setPlayerLoading(false);
+                            setPlayerError(true, `HLS playback error (${data.details || data.type}). Click Resume to continue from ${formatTime(lastKnownPlaybackPos)}.`);
+                            showPlayerControls();
+                        }
+                    });
+                    hlsInstance.loadSource(playlistUrl);
+                    hlsInstance.attachMedia(video);
+                } else {
+                    // Safari native HLS
+                    if (targetStartSec > 2) {
+                        pendingResumeHandler = () => {
+                            pendingResumeHandler = null;
+                            try {
+                                if (isFinite(video.duration) && video.duration > targetStartSec + 5) {
+                                    video.currentTime = targetStartSec;
+                                }
+                            } catch (e) {}
+                        };
+                        video.addEventListener('loadedmetadata', pendingResumeHandler, { once: true });
+                    }
+                    video.src = playlistUrl;
+                    video.load();
+                    video.play().catch(() => {});
+                }
+
+                resetPlayerControlsVisibility();
+                updateEpisodeNavigationButtons();
+                return;
+            }
+
+            // Direct Native Range MP4/WebM path (clean 8-bit H.264 + AAC-LC)
+            activeStreamUsingHls = false;
+            updatePlayerHwBadge(vInfo);
+            const needsServerStart = forceCompat || currentAudioTrackIndex > 0 || currentStreamQuality !== 'auto' || (explicitStartSec !== null && explicitStartSec > 2);
+            streamStartOffset = (needsServerStart && shouldResume && targetStartSec > 2) ? Math.floor(targetStartSec) : 0;
+
+            const streamUrl = buildStreamUrl(mediaItem.id, {
+                forceCompat,
+                startSec: streamStartOffset,
+                audioTrack: currentAudioTrackIndex,
+                quality: currentStreamQuality,
+            });
+
+            if (shouldResume && streamStartOffset === 0) {
+                pendingResumeHandler = () => {
+                    pendingResumeHandler = null;
+                    try {
+                        if (isFinite(video.duration) && video.duration > targetStartSec + 5) {
+                            video.currentTime = targetStartSec;
+                        }
+                    } catch (e) {}
+                };
+                video.addEventListener('loadedmetadata', pendingResumeHandler, { once: true });
+            }
+
             video.src = streamUrl;
-            video.play().catch(e => console.log("Auto-play blocked", e));
+            video.load();
+
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume().catch(() => {});
+            }
+
+            video.play().catch(e => {
+                if (e && e.name === 'NotAllowedError') {
+                    setPlayerLoading(false);
+                    showPlayerControls();
+                } else {
+                    console.log("Playback start notice:", e);
+                }
+            });
 
             resetPlayerControlsVisibility();
             updateEpisodeNavigationButtons();
         }
 
         function exitPlayerToPreviousView() {
+            isIntentionalStop = true;
+            playbackStartToken++;
+            if (pendingResumeHandler) {
+                video.removeEventListener('loadedmetadata', pendingResumeHandler);
+                pendingResumeHandler = null;
+            }
+            const curSave = (isFinite(video.currentTime) ? video.currentTime : 0) + streamStartOffset;
+            const durSave = getEffectiveDuration();
+            if (currentPlayingMedia && durSave > 0 && curSave > 2) {
+                saveVideoProgressSilently(currentPlayingMedia.id, curSave, durSave);
+            }
+            destroyHlsPlayer();
+            setPlayerLoading(false);
+            setPlayerError(false);
+            setPlayerEnded(false);
             video.pause();
-            video.src = "";
+            video.removeAttribute('src');
+            video.load();
+            currentPlayingMedia = null;
             const backdropEl = document.getElementById('playerAmbientBackdrop');
             if (backdropEl) backdropEl.style.backgroundImage = 'none';
+            loadCatalog();
             switchView(previousView || 'catalog');
         }
 
@@ -2994,8 +5010,26 @@ require_once 'db.php';
             }
         }
 
+        function getEffectiveDuration() {
+            if (isFinite(video.duration) && video.duration > 0) {
+                return video.duration + streamStartOffset;
+            }
+            if (currentExactDurationSec > 0) {
+                return currentExactDurationSec;
+            }
+            const rt = currentPlayingMedia && currentPlayingMedia.runtime ? parseFloat(currentPlayingMedia.runtime) * 60 : 0;
+            const sd = currentPlayingMedia && currentPlayingMedia.duration ? parseFloat(currentPlayingMedia.duration) : 0;
+            return Math.max(rt, sd, 0);
+        }
+
         function jumpRelative(seconds) {
-            video.currentTime = Math.max(0, Math.min(video.duration || 0, video.currentTime + seconds));
+            const effDur = getEffectiveDuration();
+            if (isFinite(video.duration) && video.duration > 0 && streamStartOffset === 0) {
+                video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + seconds));
+            } else if (currentPlayingMedia && effDur > 0) {
+                const target = Math.max(0, Math.min(effDur - 2, (video.currentTime || 0) + streamStartOffset + seconds));
+                startVideoPlayback(currentPlayingMedia, currentStreamCompatMode, target, { keepTrack: true, keepQuality: true });
+            }
             showPlayerControlsTemporarily();
         }
 
@@ -3030,18 +5064,41 @@ require_once 'db.php';
             }
         }
 
-        // ── Media Tracks (Dual Audio & Subtitles) Engine ──
+        // ── Media Tracks (Dual Audio & Subtitles + Video/HW Profile) Engine ──
         async function loadMediaTracks(mediaId) {
-            currentAvailableTracks = { audio_tracks: [], subtitle_tracks: [] };
+            currentAvailableTracks = { audio_tracks: [], subtitle_tracks: [], video_info: null };
+            const quickPills = document.getElementById('playerAudioQuickPills');
+            if (quickPills) quickPills.innerHTML = '<span style="opacity:0.7;">Scanning...</span>';
             try {
                 const res = await fetch(`api.php?action=media_tracks&id=${mediaId}`);
                 const data = await res.json();
                 currentAvailableTracks = data;
                 renderAudioTracksMenu();
                 renderSubtitlesMenu();
+                updatePlayerHwBadge(data.video_info);
             } catch(e) {
                 console.error("Failed to load tracks", e);
             }
+        }
+
+        function updatePlayerHwBadge(vInfo) {
+            const badge = document.getElementById('playerHwBadge');
+            if (!badge) return;
+            if (!vInfo) {
+                badge.style.display = 'none';
+                return;
+            }
+            const parts = [];
+            if (vInfo.res_label) parts.push(vInfo.res_label);
+            if (vInfo.codec) parts.push(vInfo.codec.toUpperCase());
+            if (vInfo.is_10bit) parts.push('10-bit');
+            if (activeStreamUsingHls) {
+                parts.push(vInfo.hw_accel ? '⚡ GPU VAAPI HLS' : 'Seekable HLS');
+            } else {
+                parts.push('Direct Range');
+            }
+            badge.textContent = parts.join(' · ');
+            badge.style.display = 'inline-flex';
         }
 
         function toggleAudioTracksMenu() {
@@ -3060,31 +5117,77 @@ require_once 'db.php';
 
         function renderAudioTracksMenu() {
             const list = document.getElementById('audioTracksList');
-            if (!list) return;
+            const quickPills = document.getElementById('playerAudioQuickPills');
+            const switcherBar = document.getElementById('playerAudioSwitcherBar');
+            const overlayBtn = document.getElementById('audioTracksBtn');
+            const overlayLbl = document.getElementById('audioTracksBtnLabel');
             const tracks = currentAvailableTracks.audio_tracks || [];
-            if (tracks.length === 0) {
-                list.innerHTML = '<div style="color: var(--text-muted); font-size: 0.78rem; padding: 6px;">Single Default Audio</div>';
-                return;
+            const activeTrack = tracks.find(t => t.index === currentAudioTrackIndex) || tracks[0];
+            const isMulti = tracks.length > 1;
+
+            // Update in-player overlay Audio Language pill button
+            if (overlayBtn) overlayBtn.classList.toggle('has-multi', isMulti);
+            if (overlayLbl) {
+                const shortTxt = activeTrack ? (activeTrack.short_label || activeTrack.lang_name || 'Audio') : 'Audio';
+                overlayLbl.textContent = isMulti ? `${shortTxt} (${tracks.length})` : shortTxt;
             }
-            list.innerHTML = tracks.map(t => `
-                <button type="button" class="flyout-item ${t.index === currentAudioTrackIndex ? 'active' : ''}" onclick="switchAudioTrack(${t.index})">
-                    <span>${escapeHtml(t.label)}</span>
-                    ${t.index === currentAudioTrackIndex ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>' : ''}
-                </button>
-            `).join('');
+
+            // Update flyout menu inside player controls
+            if (list) {
+                if (tracks.length === 0) {
+                    list.innerHTML = '<div style="color: var(--text-muted); font-size: 0.78rem; padding: 6px;">Single Default Audio</div>';
+                } else {
+                    list.innerHTML = tracks.map(t => `
+                        <button type="button" class="flyout-item ${t.index === currentAudioTrackIndex ? 'active' : ''}" onclick="switchAudioTrack(${t.index})">
+                            <span>${escapeHtml(t.label)}</span>
+                            ${t.index === currentAudioTrackIndex ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>' : ''}
+                        </button>
+                    `).join('');
+                }
+            }
+
+            // Update always-visible Audio Language Switcher bar under the video
+            if (switcherBar) switcherBar.classList.toggle('has-multi', isMulti);
+            if (quickPills) {
+                if (tracks.length === 0) {
+                    quickPills.innerHTML = '<span style="opacity:0.8;">Default</span>';
+                } else if (tracks.length === 1) {
+                    const t0 = tracks[0];
+                    quickPills.innerHTML = `<span class="audio-track-chip active" style="cursor:default;">${escapeHtml(t0.label || t0.short_label || 'Default')}</span>`;
+                } else if (tracks.length <= 4) {
+                    quickPills.innerHTML = tracks.map(t => `
+                        <button type="button" class="audio-track-chip ${t.index === currentAudioTrackIndex ? 'active' : ''}"
+                                onclick="switchAudioTrack(${t.index})"
+                                title="${escapeHtml(t.label)}">
+                            ${escapeHtml(t.short_label || t.lang_name || ('Track ' + (t.index + 1)))}
+                        </button>
+                    `).join('') + `<span style="font-size:0.66rem;padding:2px 6px;border-radius:999px;background:rgba(225,29,72,0.3);color:#fecdd3;font-weight:800;">DUAL AUDIO</span>`;
+                } else {
+                    quickPills.innerHTML = `
+                        <select class="player-inline-select" onchange="switchAudioTrack(parseInt(this.value, 10))" title="Select Audio Language">
+                            ${tracks.map(t => `<option value="${t.index}" ${t.index === currentAudioTrackIndex ? 'selected' : ''}>${escapeHtml(t.label)}</option>`).join('')}
+                        </select>
+                    `;
+                }
+            }
         }
 
         function switchAudioTrack(trackIdx) {
             if (!currentPlayingMedia || trackIdx === currentAudioTrackIndex) return;
             currentAudioTrackIndex = trackIdx;
-            const curTime = video.currentTime || 0;
-            const wasPlaying = !video.paused;
-            video.src = `stream.php?id=${currentPlayingMedia.id}&start=${curTime}&audio_track=${trackIdx}`;
-            if (wasPlaying) {
-                video.play().catch(e => console.log(e));
-            }
+            const tracks = currentAvailableTracks.audio_tracks || [];
+            const chosen = tracks.find(t => t.index === trackIdx);
+            const chosenName = chosen ? (chosen.short_label || chosen.lang_name || `Track ${trackIdx + 1}`) : `Track ${trackIdx + 1}`;
+            const curTime = (isFinite(video.currentTime) ? video.currentTime : 0) + streamStartOffset;
+
             renderAudioTracksMenu();
             document.getElementById('audioTracksMenu')?.classList.remove('open');
+
+            startVideoPlayback(currentPlayingMedia, currentStreamCompatMode, curTime > 2 ? curTime : 0, {
+                keepTrack: true,
+                keepQuality: true,
+                loadingMsg: `Switching audio to ${chosenName}...`,
+            });
         }
 
         function renderSubtitlesMenu() {
@@ -3446,18 +5549,28 @@ require_once 'db.php';
 
         function toggleFullscreen() {
             const container = document.getElementById('theaterContainer');
-            const isFull = !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement);
+            const isFull = !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement || video.webkitDisplayingFullscreen);
             if (!isFull) {
-                if (container.requestFullscreen) {
-                    container.requestFullscreen().catch(err => console.log("Fullscreen request:", err));
-                } else if (container.webkitRequestFullscreen) {
-                    container.webkitRequestFullscreen();
-                } else if (container.mozRequestFullScreen) {
-                    container.mozRequestFullScreen();
-                } else if (container.msRequestFullscreen) {
-                    container.msRequestFullscreen();
+                const reqPromise = container.requestFullscreen
+                    ? container.requestFullscreen()
+                    : (container.webkitRequestFullscreen
+                        ? container.webkitRequestFullscreen()
+                        : (container.mozRequestFullScreen
+                            ? container.mozRequestFullScreen()
+                            : (container.msRequestFullscreen
+                                ? container.msRequestFullscreen()
+                                : (video.webkitEnterFullscreen ? video.webkitEnterFullscreen() : null))));
+                if (reqPromise && typeof reqPromise.then === 'function') {
+                    reqPromise.then(() => {
+                        if (screen.orientation && screen.orientation.lock) {
+                            screen.orientation.lock('landscape').catch(() => {});
+                        }
+                    }).catch(err => console.log("Fullscreen request:", err));
                 }
             } else {
+                if (screen.orientation && screen.orientation.unlock) {
+                    try { screen.orientation.unlock(); } catch(e) {}
+                }
                 if (document.exitFullscreen) {
                     document.exitFullscreen().catch(err => console.log("Exit fullscreen request:", err));
                 } else if (document.webkitExitFullscreen) {
@@ -3466,6 +5579,8 @@ require_once 'db.php';
                     document.mozCancelFullScreen();
                 } else if (document.msExitFullscreen) {
                     document.msExitFullscreen();
+                } else if (video.webkitExitFullscreen) {
+                    video.webkitExitFullscreen();
                 }
             }
         }
@@ -3497,9 +5612,14 @@ require_once 'db.php';
             document.body.classList.toggle('spoiler-active', spoilerModeActive);
         }
 
-        // Master Audio Gain Node (Web Audio API)
+        // Master Audio Gain Node (Web Audio API — attached ONLY when user boosts > 100%)
         function initAudioBooster() {
-            if (audioCtx) return;
+            if (audioCtx) {
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume().catch(() => {});
+                }
+                return;
+            }
             try {
                 audioCtx = new (window.AudioContext || window.webkitAudioContext)();
                 const source = audioCtx.createMediaElementSource(video);
@@ -3507,18 +5627,23 @@ require_once 'db.php';
                 gainNode.gain.value = masterGainLevel;
                 source.connect(gainNode);
                 gainNode.connect(audioCtx.destination);
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume().catch(() => {});
+                }
             } catch(e) {
                 console.warn("AudioContext init postponed until gesture", e);
             }
         }
 
         function cycleMasterAudioBoost() {
-            initAudioBooster();
             if (masterGainLevel === 1.0) masterGainLevel = 1.5;
             else if (masterGainLevel === 1.5) masterGainLevel = 2.0;
             else if (masterGainLevel === 2.0) masterGainLevel = 3.0;
             else masterGainLevel = 1.0;
 
+            if (masterGainLevel > 1.0 || audioCtx) {
+                initAudioBooster();
+            }
             if (gainNode) gainNode.gain.value = masterGainLevel;
             updateAudioBoostUI();
         }
@@ -3544,54 +5669,175 @@ require_once 'db.php';
             }
         }
 
-        // Timeline Scrubbing
+        // Timeline Scrubbing (Mouse + Mobile Touch)
         function startScrubbing(e) {
             isScrubbing = true;
             seekToPosition(e);
             window.addEventListener('mousemove', seekToPosition);
             window.addEventListener('mouseup', stopScrubbing);
+            window.addEventListener('touchmove', seekToPosition, { passive: true });
+            window.addEventListener('touchend', stopScrubbing);
         }
 
         function seekToPosition(e) {
-            if (!isScrubbing && e.type !== 'mousedown') return;
+            if (!isScrubbing && e.type !== 'mousedown' && e.type !== 'touchstart') return;
+            const clientX = (e.touches && e.touches.length > 0)
+                ? e.touches[0].clientX
+                : (e.changedTouches && e.changedTouches.length > 0 ? e.changedTouches[0].clientX : e.clientX);
+            if (typeof clientX !== 'number') return;
             const rect = document.getElementById('scrubContainer').getBoundingClientRect();
-            const pos = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-            if (video.duration) {
+            const pos = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+            if (isFinite(video.duration) && video.duration > 0 && streamStartOffset === 0) {
                 video.currentTime = pos * video.duration;
+                document.getElementById('scrubProgress').style.width = (pos * 100) + '%';
+            } else if (currentPlayingMedia && (e.type === 'mousedown' || e.type === 'touchstart')) {
+                const effDur = getEffectiveDuration();
+                if (effDur > 0) {
+                    const targetSec = Math.floor(pos * effDur);
+                    document.getElementById('scrubProgress').style.width = (pos * 100) + '%';
+                    startVideoPlayback(currentPlayingMedia, currentStreamCompatMode, targetSec, { keepTrack: true, keepQuality: true });
+                }
             }
+            resetPlayerControlsVisibility();
         }
 
         function stopScrubbing() {
             isScrubbing = false;
             window.removeEventListener('mousemove', seekToPosition);
             window.removeEventListener('mouseup', stopScrubbing);
+            window.removeEventListener('touchmove', seekToPosition);
+            window.removeEventListener('touchend', stopScrubbing);
         }
 
         function updateScrubHover(e) {
-            // Hover preview tooltip can be added here
+            const tooltip = document.getElementById('scrubTooltip');
+            const container = document.getElementById('scrubContainer');
+            if (!tooltip || !container) return;
+            const dur = getEffectiveDuration();
+            if (dur <= 0) {
+                tooltip.style.display = 'none';
+                return;
+            }
+            const rect = container.getBoundingClientRect();
+            const pos = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+            tooltip.textContent = formatTime(pos * dur);
+            tooltip.style.left = `${Math.max(4, Math.min(96, pos * 100))}%`;
+            tooltip.style.display = 'block';
+        }
+
+        function hideScrubHover() {
+            const tooltip = document.getElementById('scrubTooltip');
+            if (tooltip) tooltip.style.display = 'none';
         }
 
         function setupPlayerListeners() {
             video.addEventListener('timeupdate', () => {
                 if (isScrubbing) return;
-                const cur = video.currentTime || 0;
-                const dur = video.duration || 0;
-                const pct = dur > 0 ? (cur / dur) * 100 : 0;
+                const cur = (video.currentTime || 0) + streamStartOffset;
+                const dur = getEffectiveDuration();
+                if (cur > 1) lastKnownPlaybackPos = cur;
+                const pct = dur > 0 ? Math.min(100, (cur / dur) * 100) : 0;
                 document.getElementById('scrubProgress').style.width = pct + '%';
-                document.getElementById('playerTimeText').textContent = `${formatTime(cur)} / ${formatTime(dur)}`;
+                const remaining = dur > cur ? (dur - cur) : 0;
+                document.getElementById('playerTimeText').textContent = dur > 0
+                    ? `${formatTime(cur)} / ${formatTime(dur)}  (-${formatTime(remaining)})`
+                    : `${formatTime(cur)} / --:--`;
+
+                // Auto-mark watched when reaching 92% of real duration
+                if (currentPlayingMedia && dur > 60 && cur >= (dur * 0.92) && !hasMarkedCurrentWatched) {
+                    hasMarkedCurrentWatched = true;
+                    markMediaAsWatchedSilently(currentPlayingMedia.id);
+                }
+
+                // Periodic progress save every 5 seconds
+                const now = Date.now();
+                if (currentPlayingMedia && dur > 0 && (now - lastProgressSaveTime > 5000)) {
+                    lastProgressSaveTime = now;
+                    saveVideoProgressSilently(currentPlayingMedia.id, cur, dur);
+                }
             });
 
             video.addEventListener('progress', () => {
-                if (video.buffered.length > 0 && video.duration) {
-                    const bufferedEnd = video.buffered.end(video.buffered.length - 1);
-                    const pct = (bufferedEnd / video.duration) * 100;
+                if (video.buffered.length > 0 && isFinite(video.duration) && video.duration > 0) {
+                    let bufferedEnd = video.buffered.end(video.buffered.length - 1);
+                    const cur = video.currentTime || 0;
+                    for (let i = 0; i < video.buffered.length; i++) {
+                        if (cur >= video.buffered.start(i) - 1 && cur <= video.buffered.end(i) + 1) {
+                            bufferedEnd = video.buffered.end(i);
+                            break;
+                        }
+                    }
+                    const pct = Math.min(100, (bufferedEnd / video.duration) * 100);
                     document.getElementById('scrubBuffer').style.width = pct + '%';
                 }
             });
 
+            video.addEventListener('waiting', () => {
+                if (!isIntentionalStop && currentPlayingMedia) {
+                    setPlayerLoading(true, activeStreamUsingHls ? 'Buffering GPU HLS segment...' : 'Buffering...');
+                }
+            });
+
+            video.addEventListener('seeking', () => {
+                if (!isIntentionalStop && currentPlayingMedia && activeStreamUsingHls) {
+                    setPlayerLoading(true, `Seeking to ${formatTime(video.currentTime || 0)}...`);
+                }
+            });
+
+            video.addEventListener('seeked', () => {
+                setPlayerLoading(false);
+            });
+
+            video.addEventListener('canplay', () => {
+                setPlayerLoading(false);
+                setPlayerError(false);
+                setPlayerEnded(false);
+            });
+
+            video.addEventListener('playing', () => {
+                setPlayerLoading(false);
+                setPlayerError(false);
+                setPlayerEnded(false);
+            });
+
             video.addEventListener('play', () => {
+                setPlayerEnded(false);
                 document.getElementById('playIconSvg').innerHTML = `<rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect>`;
-                initAudioBooster();
+                if (audioCtx && audioCtx.state === 'suspended') {
+                    audioCtx.resume().catch(() => {});
+                }
+            });
+
+            video.addEventListener('error', () => {
+                if (isIntentionalStop || !currentPlayingMedia || (!video.getAttribute('src') && !activeStreamUsingHls)) {
+                    return;
+                }
+                if (activeStreamUsingHls) {
+                    // HLS.js has its own dedicated error recovery handler
+                    return;
+                }
+                if (!currentStreamAutoRetried) {
+                    currentStreamAutoRetried = true;
+                    console.warn('Direct stream failed; switching automatically to Intel VAAPI GPU HLS');
+                    const curAt = Math.max(0, lastKnownPlaybackPos || ((isFinite(video.currentTime) ? video.currentTime : 0) + streamStartOffset));
+                    startVideoPlayback(currentPlayingMedia, true, curAt > 3 ? curAt : 0, {
+                        keepTrack: true,
+                        keepQuality: true,
+                        forceHls: true,
+                        loadingMsg: 'Switching to GPU HLS decoder...',
+                    });
+                    return;
+                }
+                setPlayerLoading(false);
+                const errCode = video.error ? video.error.code : 0;
+                const reasons = {
+                    1: 'Playback aborted.',
+                    2: 'Network error while streaming from server.',
+                    3: 'Video decode error in browser.',
+                    4: 'Video format/codec not supported natively.'
+                };
+                setPlayerError(true, reasons[errCode] || 'Stream failed to load. Click Resume via GPU HLS.');
+                showPlayerControls();
             });
 
             video.addEventListener('pause', () => {
@@ -3600,9 +5846,36 @@ require_once 'db.php';
             });
 
             video.addEventListener('ended', () => {
-                if (autoNextEnabled) {
-                    playNextEpisode();
+                if (isIntentionalStop || !currentPlayingMedia) return;
+                const curPos = (isFinite(video.currentTime) ? video.currentTime : 0) + streamStartOffset;
+                const realDur = getEffectiveDuration();
+
+                // Premature-Stop Guard: if stream stopped >25s before real duration, it did NOT finish!
+                if (realDur > 120 && curPos > 10 && curPos < (realDur - 25)) {
+                    if (prematureRecoverCount < 3) {
+                        prematureRecoverCount++;
+                        console.warn(`Premature stop detected at ${curPos}s / ${realDur}s — auto-resuming via GPU HLS`);
+                        startVideoPlayback(currentPlayingMedia, true, Math.floor(curPos), {
+                            keepTrack: true,
+                            keepQuality: true,
+                            forceHls: true,
+                            loadingMsg: `Connection dropped at ${formatTime(curPos)} — resuming automatically...`,
+                        });
+                        return;
+                    }
+                    setPlayerLoading(false);
+                    setPlayerError(
+                        true,
+                        `Playback stopped early at ${formatTime(curPos)} of ${formatTime(realDur)} (not finished). Click Resume to continue right where you left off.`
+                    );
+                    showPlayerControls();
+                    return;
                 }
+
+                // Genuinely reached end of movie/episode!
+                hasMarkedCurrentWatched = true;
+                markMediaAsWatchedSilently(currentPlayingMedia.id);
+                showPlayerEndedOverlay();
             });
 
             // Auto-hide controls
@@ -3755,10 +6028,27 @@ require_once 'db.php';
                 return;
             }
 
-            const match = existingSeriesList.find(s => s.series_name.toLowerCase() === trimmed.toLowerCase());
+            // Extract season if typed like "Name 2nd Season" or "Name Season 2"
+            let cleanVal = trimmed;
+            const seasonMatch = trimmed.match(/(?:(\d+)(?:st|nd|rd|th)?\s*season|season\s*(\d+))/i);
+            if (seasonMatch) {
+                const detectedSeason = parseInt(seasonMatch[1] || seasonMatch[2]);
+                if (detectedSeason) {
+                    document.getElementById('reviewSeason').value = detectedSeason;
+                }
+                cleanVal = trimmed.replace(/\s*(?:\d+(?:st|nd|rd|th)?\s*season|season\s*\d+|s\d+|v\d+|adn|cf\-b)\b.*$/i, '').trim();
+            }
+
+            const match = existingSeriesList.find(s => 
+                s.series_name.toLowerCase() === trimmed.toLowerCase() ||
+                (cleanVal && s.series_name.toLowerCase() === cleanVal.toLowerCase()) ||
+                (cleanVal.length >= 3 && (s.series_name.toLowerCase().startsWith(cleanVal.toLowerCase()) || cleanVal.toLowerCase().startsWith(s.series_name.toLowerCase())))
+            );
+
             if (match) {
                 if (select) select.value = match.series_name;
                 if (btn) btn.classList.remove('active');
+                document.getElementById('reviewSeriesName').value = match.series_name;
                 if (match.type) document.getElementById('reviewType').value = match.type;
                 if (match.overview && (!document.getElementById('reviewOverview').value || document.getElementById('reviewOverview').value.includes('Local high-definition'))) {
                     document.getElementById('reviewOverview').value = match.overview;
@@ -3822,17 +6112,15 @@ require_once 'db.php';
 
             // Auto-select existing series if name matches or starts with existing series
             const select = document.getElementById('existingSeriesSelect');
-            const searchName = item.series_name || item.title || '';
+            const searchName = (item.series_name || item.title || '').replace(/\s*(?:\d+(?:st|nd|rd|th)?\s*season|season\s*\d+|s\d+|v\d+|adn|cf\-b)\b.*$/i, '').trim();
             const match = existingSeriesList.find(s => 
                 (item.series_name && s.series_name.toLowerCase() === item.series_name.toLowerCase()) ||
-                (searchName && (s.series_name.toLowerCase() === searchName.toLowerCase() || searchName.toLowerCase().startsWith(s.series_name.toLowerCase())))
+                (searchName && (s.series_name.toLowerCase() === searchName.toLowerCase() || searchName.toLowerCase().startsWith(s.series_name.toLowerCase()) || s.series_name.toLowerCase().startsWith(searchName.toLowerCase())))
             );
 
             if (match) {
                 if (select) select.value = match.series_name;
-                if (!item.series_name) {
-                    document.getElementById('reviewSeriesName').value = match.series_name;
-                }
+                document.getElementById('reviewSeriesName').value = match.series_name;
                 if ((!item.poster_path || item.poster_path.startsWith('thumb.php')) && match.poster_path) {
                     document.getElementById('reviewPosterImg').src = match.poster_path;
                     item.poster_path = match.poster_path;
@@ -3912,13 +6200,34 @@ require_once 'db.php';
         async function submitApproveReview() {
             if (!currentReviewItem) return;
 
+            let seriesName = document.getElementById('reviewSeriesName').value.trim();
+            const selectedSeries = document.getElementById('existingSeriesSelect')?.value;
+            const itemType = document.getElementById('reviewType').value;
+
+            // Prioritize explicitly selected series from dropdown
+            if (selectedSeries && (itemType === 'series' || itemType === 'anime')) {
+                seriesName = selectedSeries;
+            } else if (seriesName && (itemType === 'series' || itemType === 'anime')) {
+                // Check if user manually typed an existing series name with different casing or season tags
+                const cleanSeries = seriesName.replace(/\s*(?:\d+(?:st|nd|rd|th)?\s*season|season\s*\d+|s\d+|v\d+|adn|cf\-b)\b.*$/i, '').trim();
+                const matchedExisting = existingSeriesList.find(s => 
+                    s.series_name.toLowerCase() === seriesName.toLowerCase() ||
+                    (cleanSeries && s.series_name.toLowerCase() === cleanSeries.toLowerCase())
+                );
+                if (matchedExisting) {
+                    seriesName = matchedExisting.series_name;
+                } else if (cleanSeries) {
+                    seriesName = cleanSeries;
+                }
+            }
+
             const payload = {
                 id: currentReviewItem.id,
                 title: document.getElementById('reviewTitle').value.trim(),
-                type: document.getElementById('reviewType').value,
+                type: itemType,
                 season: parseInt(document.getElementById('reviewSeason').value) || 1,
                 episode: parseInt(document.getElementById('reviewEpisode').value) || null,
-                series_name: document.getElementById('reviewSeriesName').value.trim(),
+                series_name: seriesName || null,
                 overview: document.getElementById('reviewOverview').value.trim(),
                 poster_path: currentReviewItem.poster_path || null,
                 poster_base64: customReviewPosterBase64 || null
@@ -3942,13 +6251,259 @@ require_once 'db.php';
             }
         }
 
-        // ── NATIVE FILE INGESTION ──
+        // ── FILE INGESTION (SERVER FOLDER BROWSER + NATIVE PICKER) ──
+        let addMediaCurrentPath = '';
+        let addMediaParentPath = null;
+        let addMediaBrowserFiles = [];
+        let addMediaSelectedPaths = new Set();
+
         function openAddMediaModal() {
-            document.getElementById('nativeFileInput').click();
+            const modal = document.getElementById('addMediaModal');
+            if (!modal) {
+                triggerNativeFileDialog();
+                return;
+            }
+            addMediaSelectedPaths.clear();
+            updateStageSelectedButton();
+            setAddMediaStatus('');
+            modal.classList.add('open');
+            navigateServerBrowser(addMediaCurrentPath || '');
+        }
+
+        function closeAddMediaModal() {
+            const modal = document.getElementById('addMediaModal');
+            if (modal) modal.classList.remove('open');
+        }
+
+        function triggerNativeFileDialog() {
+            const inp = document.getElementById('nativeFileInput');
+            if (inp) inp.click();
+        }
+
+        function setAddMediaStatus(msg, isError = false) {
+            const el = document.getElementById('addMediaStatus');
+            if (!el) return;
+            if (!msg) {
+                el.style.display = 'none';
+                el.textContent = '';
+                return;
+            }
+            el.style.display = 'block';
+            el.style.background = isError ? '#fef2f2' : '#f0fdf4';
+            el.style.borderColor = isError ? '#fecaca' : '#bbf7d0';
+            el.style.color = isError ? '#991b1b' : '#166534';
+            el.textContent = msg;
+        }
+
+        async function navigateServerBrowser(targetPath = '') {
+            const listEl = document.getElementById('addMediaBrowserList');
+            const rootsEl = document.getElementById('addMediaRoots');
+            const pathEl = document.getElementById('addMediaCurrentPath');
+            const upBtn = document.getElementById('addMediaUpBtn');
+            if (listEl) {
+                listEl.innerHTML = '<div style="padding: 1.5rem; text-align: center; color: var(--text-muted); font-size: 0.85rem;">Loading directory...</div>';
+            }
+
+            try {
+                const qs = targetPath ? `&path=${encodeURIComponent(targetPath)}` : '';
+                const res = await fetch(`api.php?action=browse_server_dir${qs}`);
+                const data = await res.json();
+                if (!data.success) {
+                    if (listEl) {
+                        listEl.innerHTML = `<div style="padding: 1.25rem; text-align: center; color: #991b1b; font-size: 0.85rem;">${escapeHtml(data.error || 'Could not browse folder')}</div>`;
+                    }
+                    return;
+                }
+
+                addMediaCurrentPath = data.current_path || '';
+                addMediaParentPath = data.parent_path || null;
+                addMediaBrowserFiles = data.files || [];
+
+                if (pathEl) pathEl.textContent = addMediaCurrentPath;
+                if (upBtn) upBtn.disabled = !addMediaParentPath;
+
+                if (rootsEl && Array.isArray(data.roots)) {
+                    rootsEl.innerHTML = data.roots.map(r => {
+                        const isActive = addMediaCurrentPath === r.path;
+                        return `<button type="button" class="action-toggle-pill ${isActive ? 'active' : ''}" data-root-path="${escapeHtml(r.path)}" onclick="navigateServerBrowser(this.dataset.rootPath)">${escapeHtml(r.label)}</button>`;
+                    }).join('');
+                }
+
+                const dirHtml = (data.dirs || []).map(d => `
+                    <div class="queue-item-card" data-dir-path="${escapeHtml(d.path)}" onclick="navigateServerBrowser(this.dataset.dirPath)" style="padding: 0.5rem 0.7rem; cursor: pointer;">
+                        <div class="queue-item-left" style="gap: 0.6rem;">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--primary-rose)" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+                            <div style="font-size: 0.85rem; font-weight: 600; color: var(--text-heading);">${escapeHtml(d.name)}</div>
+                        </div>
+                        <span style="font-size: 0.72rem; color: var(--text-muted);">Folder →</span>
+                    </div>
+                `).join('');
+
+                const fileHtml = addMediaBrowserFiles.map((f, idx) => {
+                    const checked = addMediaSelectedPaths.has(f.full_path);
+                    const trackedBadge = f.in_library
+                        ? '<span style="font-size: 0.7rem; padding: 2px 6px; border-radius: 999px; background: #dcfce7; color: #166534;">In Library</span>'
+                        : (f.in_queue ? '<span style="font-size: 0.7rem; padding: 2px 6px; border-radius: 999px; background: #fef3c7; color: #92400e;">In Queue</span>' : '');
+                    return `
+                        <label class="queue-item-card" style="padding: 0.5rem 0.7rem; cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
+                            <div class="queue-item-left" style="gap: 0.6rem; min-width: 0; flex: 1;">
+                                <input type="checkbox" data-idx="${idx}" ${checked ? 'checked' : ''} onchange="toggleBrowserFileSelect(${idx}, this.checked)">
+                                <div style="min-width: 0; flex: 1;">
+                                    <div style="font-size: 0.83rem; font-weight: 500; color: var(--text-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(f.name)}</div>
+                                    <div style="font-size: 0.72rem; color: var(--text-muted);">${formatBytes(f.size)}</div>
+                                </div>
+                            </div>
+                            <div style="flex-shrink: 0; margin-left: 0.5rem;">${trackedBadge}</div>
+                        </label>
+                    `;
+                }).join('');
+
+                if (!dirHtml && !fileHtml) {
+                    listEl.innerHTML = '<div style="padding: 1.5rem; text-align: center; color: var(--text-muted); font-size: 0.85rem;">No subfolders or video files in this directory.</div>';
+                } else {
+                    listEl.innerHTML = dirHtml + fileHtml;
+                }
+                updateStageSelectedButton();
+            } catch (err) {
+                if (listEl) {
+                    listEl.innerHTML = `<div style="padding: 1.25rem; text-align: center; color: #991b1b; font-size: 0.85rem;">Error: ${escapeHtml(err.message)}</div>`;
+                }
+            }
+        }
+
+        function toggleBrowserFileSelect(idx, checked) {
+            const f = addMediaBrowserFiles[idx];
+            if (!f) return;
+            if (checked) {
+                addMediaSelectedPaths.add(f.full_path);
+            } else {
+                addMediaSelectedPaths.delete(f.full_path);
+            }
+            updateStageSelectedButton();
+        }
+
+        function toggleSelectAllBrowserVideos() {
+            const selectable = addMediaBrowserFiles.filter(f => !f.in_library && !f.in_queue);
+            const pool = selectable.length > 0 ? selectable : addMediaBrowserFiles;
+            const allSelected = pool.length > 0 && pool.every(f => addMediaSelectedPaths.has(f.full_path));
+            pool.forEach(f => {
+                if (allSelected) {
+                    addMediaSelectedPaths.delete(f.full_path);
+                } else {
+                    addMediaSelectedPaths.add(f.full_path);
+                }
+            });
+            const checkboxes = document.querySelectorAll('#addMediaBrowserList input[type="checkbox"]');
+            checkboxes.forEach(cb => {
+                const f = addMediaBrowserFiles[parseInt(cb.dataset.idx, 10)];
+                if (f) cb.checked = addMediaSelectedPaths.has(f.full_path);
+            });
+            updateStageSelectedButton();
+        }
+
+        function updateStageSelectedButton() {
+            const btn = document.getElementById('btnStageSelected');
+            const lbl = document.getElementById('addMediaSelectAllLabel');
+            if (btn) {
+                const count = addMediaSelectedPaths.size;
+                btn.disabled = count === 0;
+                btn.querySelector('span').textContent = `Stage Selected (${count})`;
+            }
+            if (lbl) {
+                const pool = addMediaBrowserFiles.filter(f => !f.in_library && !f.in_queue);
+                const allSel = pool.length > 0 && pool.every(f => addMediaSelectedPaths.has(f.full_path));
+                lbl.textContent = allSel ? 'Unselect All' : 'Select All';
+            }
+        }
+
+        async function stageSelectedBrowserFiles() {
+            if (addMediaSelectedPaths.size === 0) return;
+            const manifest = Array.from(addMediaSelectedPaths).map(fullPath => {
+                const parts = fullPath.split('/');
+                return {
+                    name: parts[parts.length - 1],
+                    full_path: fullPath
+                };
+            });
+            const seriesOverride = (document.getElementById('addMediaSeriesOverride')?.value || '').trim();
+            const ok = await submitStageManifest(manifest, seriesOverride, addMediaCurrentPath);
+            if (ok) {
+                addMediaSelectedPaths.clear();
+                closeAddMediaModal();
+            }
+        }
+
+        function buildStagingSummaryText(data) {
+            const stagedCount = data.total_staged || 0;
+            const movedCount = data.moved_count || 0;
+            const copiedCount = data.copied_count || 0;
+            const inQueueCount = (data.already_in_queue && data.already_in_queue.length) || 0;
+            const inLibCount = (data.already_in_library && data.already_in_library.length) || 0;
+            const errCount = (data.unplayable && data.unplayable.length) || 0;
+            const nfCount = (data.not_found && data.not_found.length) || 0;
+            const skipCount = (data.skipped_unsupported && data.skipped_unsupported.length) || 0;
+
+            const parts = [`Staged: ${stagedCount}`];
+            if (movedCount > 0) parts.push(`${movedCount} moved to /mnt/ssd_e/mflix`);
+            if (copiedCount > 0) parts.push(`${copiedCount} copied to /mnt/ssd_e/mflix`);
+
+            const notes = [];
+            if (inQueueCount > 0) notes.push(`${inQueueCount} file(s) already in Staging Queue.`);
+            if (inLibCount > 0) notes.push(`${inLibCount} file(s) already approved in Library.`);
+            if (errCount > 0) notes.push(`${errCount} unplayable file(s) sent to Missing/Errors tab.`);
+            if (nfCount > 0) {
+                const sample = data.not_found.slice(0, 3).map(x => x.filename).join(', ');
+                notes.push(`${nfCount} file(s) could not be located on server storage${sample ? ` (${sample})` : ''}.`);
+            }
+            if (skipCount > 0) notes.push(`${skipCount} unsupported non-video file(s) skipped.`);
+
+            return parts.join(' • ') + (notes.length > 0 ? '\n' + notes.join('\n') : '');
+        }
+
+        async function submitStageManifest(manifest, seriesOverride = '', baseDir = '') {
+            const btn = document.getElementById('btnStageSelected');
+            if (btn) btn.disabled = true;
+            setAddMediaStatus(`Indexing & verifying ${manifest.length} file(s)...`, false);
+
+            try {
+                const formData = new FormData();
+                formData.append('action', 'index_files');
+                formData.append('files', JSON.stringify(manifest));
+                if (seriesOverride) formData.append('series_name', seriesOverride);
+                if (baseDir) formData.append('base_dir', baseDir);
+
+                const res = await fetch('api.php', { method: 'POST', body: formData });
+                const data = await res.json();
+                if (!data.success) {
+                    const errMsg = data.error || 'Failed to stage media files';
+                    setAddMediaStatus(errMsg, true);
+                    alert('Ingestion note: ' + errMsg);
+                    return false;
+                }
+
+                await Promise.all([loadQueue(), loadDeletedFiles(), loadExistingSeries()]);
+                const summary = buildStagingSummaryText(data);
+                const hasWarnings = ((data.unplayable?.length || 0) > 0 || (data.not_found?.length || 0) > 0 || (data.skipped_unsupported?.length || 0) > 0);
+                if ((data.total_staged || 0) === 0 || hasWarnings) {
+                    setAddMediaStatus(summary, hasWarnings && (data.total_staged || 0) === 0);
+                    alert(summary);
+                } else {
+                    setAddMediaStatus(summary, false);
+                }
+                switchView('queue');
+                return (data.total_staged || 0) > 0;
+            } catch (err) {
+                setAddMediaStatus('Index error: ' + err.message, true);
+                alert('Index error: ' + err.message);
+                return false;
+            } finally {
+                updateStageSelectedButton();
+            }
         }
 
         async function handleNativeFileSelect(e) {
-            const files = Array.from(e.target.files);
+            const files = Array.from(e.target.files || []);
+            e.target.value = '';
             if (files.length === 0) return;
 
             const manifest = files.map(f => ({
@@ -3957,21 +6512,10 @@ require_once 'db.php';
                 size: f.size
             }));
 
-            try {
-                const formData = new FormData();
-                formData.append('action', 'index_files');
-                formData.append('files', JSON.stringify(manifest));
-
-                const res = await fetch('api.php', { method: 'POST', body: formData });
-                const data = await res.json();
-                if (data.success) {
-                    await loadQueue();
-                    switchView('queue');
-                } else {
-                    alert("Ingestion note: " + (data.error || "Check file storage"));
-                }
-            } catch(err) {
-                alert("Index error: " + err.message);
+            const seriesOverride = (document.getElementById('addMediaSeriesOverride')?.value || '').trim();
+            const ok = await submitStageManifest(manifest, seriesOverride, addMediaCurrentPath);
+            if (ok) {
+                closeAddMediaModal();
             }
         }
 
@@ -4008,5 +6552,6 @@ require_once 'db.php';
             })[m]);
         }
     </script>
+    <script src="/gateway_qr_modal.js?v=<?= @filemtime('/var/www/html/gateway_qr_modal.js') ?: 1 ?>"></script>
 </body>
 </html>
