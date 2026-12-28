@@ -1,5 +1,8 @@
 <?php
 require_once('/var/www/html/ci_guard.php');
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
 require_once 'db.php';
 
 ignore_user_abort(false);
