@@ -24,3 +24,7 @@ MFlix exists to deliver effortless, zero-buffering local cinema with smart watch
 ---
 
 *MFlix — Your Private Offline Cinema.*
+
+---
+
+*Built by **Mphathisi Ndlovu** (`Teqmaster` / `Mphatic`) under **M.P.A.S** · [mphathisi.com](https://mphathisi.com) · [iDevMight29K](https://idevmight29k.vercel.app) · [@theteqmaster-cyber](https://github.com/theteqmaster-cyber)*
