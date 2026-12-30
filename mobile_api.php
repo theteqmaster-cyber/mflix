@@ -122,11 +122,15 @@ function authenticateMobileClient(PDO $db): ?array {
     }
 
     if ($device) {
-        try {
-            $upStmt = $db->prepare("UPDATE paired_devices SET last_seen_at = datetime('now'), last_ip = ? WHERE device_id = ?");
-            $upStmt->execute([$_SERVER['REMOTE_ADDR'] ?? '127.0.0.1', $device['device_id']]);
-        } catch (Throwable $e) {
-            // Non-fatal telemetry write; never fail an authenticated stream/catalog call on transient lock
+        $remoteIp = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+        $lastSeenTs = strtotime((string)($device['last_seen_at'] ?? '')) ?: 0;
+        if (($device['last_ip'] ?? '') !== $remoteIp || (time() - $lastSeenTs) > 30) {
+            try {
+                $upStmt = $db->prepare("UPDATE paired_devices SET last_seen_at = datetime('now'), last_ip = ? WHERE device_id = ?");
+                $upStmt->execute([$remoteIp, $device['device_id']]);
+            } catch (Throwable $e) {
+                // Non-fatal telemetry write; never fail an authenticated stream/catalog call on transient lock
+            }
         }
         return $device;
     }
