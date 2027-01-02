@@ -132,14 +132,6 @@ if (!$movie && $id) {
     } catch (Exception $e) {}
 }
 
-if (!$movie && $id) {
-    try {
-        $stmtQ = $db->prepare("SELECT id, title, series_name, year, type, file_path, poster_path, backdrop_path FROM import_queue WHERE id = ?");
-        $stmtQ->execute([$id]);
-        $movie = $stmtQ->fetch();
-    } catch (Exception $e) {}
-}
-
 if (!$movie) {
     if ($wantsRaster) {
         serveFallbackPng("Media Entry", "2026", $type, $thumbDir, $thumbKey ?: 'generic');
@@ -165,16 +157,46 @@ $targetUrl = ($type === 'backdrop')
     : ($movie['poster_path'] ?: $movie['backdrop_path']);
 
 if (!empty($targetUrl) && strpos($targetUrl, 'thumb.php') === false) {
-    if (strpos($targetUrl, 'http') === 0) {
-        header("Location: " . $targetUrl);
-        exit;
-    }
-    if (is_file($targetUrl)) {
-        serveLocalImageFile($targetUrl, $wantsRaster);
-    }
-    $localPath = __DIR__ . '/' . ltrim($targetUrl, '/');
-    if (is_file($localPath)) {
-        serveLocalImageFile($localPath, $wantsRaster);
+    if (preg_match('#^https?://#i', $targetUrl)) {
+        // Offline-first local cache: download external cover once into thumbnails/ instead of 302-redirecting offline clients
+        $extCacheFile = $thumbDir . '/ext_' . substr(md5($targetUrl), 0, 16) . '.jpg';
+        if (!is_file($extCacheFile) || @filesize($extCacheFile) < 1000) {
+            $ctx = stream_context_create([
+                'http' => [
+                    'timeout' => 3.5,
+                    'header' => "User-Agent: MFlix/2.2\r\nAccept: image/*\r\n",
+                ],
+                'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
+            ]);
+            $rawImg = @file_get_contents($targetUrl, false, $ctx);
+            if (is_string($rawImg) && strlen($rawImg) >= 1000 && strpos(substr($rawImg, 0, 32), '<html') === false) {
+                $tmpExt = $extCacheFile . '.tmp.' . getmypid();
+                if (@file_put_contents($tmpExt, $rawImg) !== false) {
+                    @chmod($tmpExt, 0666);
+                    @rename($tmpExt, $extCacheFile);
+                }
+            }
+        }
+        if (is_file($extCacheFile) && @filesize($extCacheFile) >= 1000) {
+            serveLocalImageFile($extCacheFile, $wantsRaster);
+        }
+        // If offline and not yet cached, fall through cleanly to local keyframe/fallback PNG
+    } else {
+        // Confine local DB paths strictly to MFlix webroot or /mnt/ssd_e/mflix
+        $realTarget = @realpath($targetUrl);
+        $allowedRoots = array_filter([@realpath(__DIR__), @realpath('/mnt/ssd_e/mflix')]);
+        if ($realTarget && is_file($realTarget)) {
+            foreach ($allowedRoots as $ar) {
+                if (strpos($realTarget, rtrim($ar, '/') . '/') === 0) {
+                    serveLocalImageFile($realTarget, $wantsRaster);
+                }
+            }
+        }
+        $localPath = @realpath(__DIR__ . '/' . ltrim($targetUrl, '/'));
+        $baseReal = @realpath(__DIR__);
+        if ($localPath && $baseReal && strpos($localPath, rtrim($baseReal, '/') . '/') === 0 && is_file($localPath)) {
+            serveLocalImageFile($localPath, $wantsRaster);
+        }
     }
 }
 

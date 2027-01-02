@@ -34,13 +34,28 @@ if (!file_exists($file)) {
 
 $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
 
-// ── Media Probing via ffprobe ────────────────────────────────────────────────
+// ── Cached Media Probing via ffprobe (zero repeated ffprobe spawns across Range chunks!) ──
 function probeMediaFile($filePath) {
+    $st = @stat($filePath);
+    $sig = $st ? ($st['size'] . '|' . $st['mtime']) : '';
+    $cacheDir = '/tmp/mflix_probe_cache';
+    if (!is_dir($cacheDir)) @mkdir($cacheDir, 0777, true);
+    $cacheFile = $cacheDir . '/' . md5($filePath) . '.json';
+    if ($sig !== '' && is_file($cacheFile)) {
+        $cached = @json_decode((string)@file_get_contents($cacheFile), true);
+        if (is_array($cached) && ($cached['sig'] ?? '') === $sig && !empty($cached['probe'])) {
+            return $cached['probe'];
+        }
+    }
     $escaped = escapeshellarg($filePath);
     $cmd = "ffprobe -v quiet -print_format json -show_format -show_streams {$escaped}";
     $json = shell_exec($cmd);
     if (!$json) return null;
-    return json_decode($json, true);
+    $parsed = json_decode($json, true);
+    if (is_array($parsed) && $sig !== '') {
+        @file_put_contents($cacheFile, json_encode(['sig' => $sig, 'probe' => $parsed]), LOCK_EX);
+    }
+    return $parsed;
 }
 
 $probe = probeMediaFile($file);

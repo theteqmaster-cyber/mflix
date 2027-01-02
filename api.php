@@ -989,10 +989,17 @@ function performDriveHealthCheck($db) {
     $missingFiles = [];
 
     // 1. Reconcile movies table against physical storage AND playability
+    $ssdMountedNow = isSecondSsdMounted();
     $stmtMovies = $db->query("SELECT id, title, series_name, season, episode, episode_title, file_path, file_size, poster_path, backdrop_path, type, is_available FROM movies");
     foreach ($stmtMovies->fetchAll() as $m) {
         $totalChecked++;
-        $reason = evaluateMediaPlayability($m['file_path'] ?? '', true);
+        $mPath = $m['file_path'] ?? '';
+        // CRITICAL MOUNT GUARD: Never wipe movies/watch_progress while /mnt/ssd_e is temporarily unmounted
+        if (!$ssdMountedNow && strpos($mPath, MFLIX_SSD_MOUNT . '/') === 0) {
+            $healthyCount++;
+            continue;
+        }
+        $reason = evaluateMediaPlayability($mPath, true);
         if ($reason !== null) {
             archiveEntryToDeleted($db, $m, $reason);
             $removedCount++;
@@ -2195,10 +2202,22 @@ if ($action === 'get_queue_item') {
 if ($action === 'upload_poster') {
     if (!empty($_FILES['poster']) && $_FILES['poster']['error'] === UPLOAD_ERR_OK) {
         $fileInfo = pathinfo($_FILES['poster']['name']);
-        $ext = strtolower($fileInfo['extension'] ?? 'jpg');
-        if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'])) $ext = 'jpg';
+        $ext = strtolower($fileInfo['extension'] ?? '');
+        if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+            http_response_code(400);
+            echo json_encode(['error' => 'Invalid image format (jpg, png, webp only)']);
+            exit;
+        }
+        $mime = @mime_content_type($_FILES['poster']['tmp_name']) ?: '';
+        if (strpos($mime, 'image/') !== 0) {
+            http_response_code(400);
+            echo json_encode(['error' => 'Uploaded file is not a valid image']);
+            exit;
+        }
+        if (!is_dir(__DIR__ . '/thumbnails')) @mkdir(__DIR__ . '/thumbnails', 0775, true);
         $destPath = 'thumbnails/poster_up_' . time() . '_' . rand(1000, 9999) . '.' . $ext;
         if (move_uploaded_file($_FILES['poster']['tmp_name'], __DIR__ . '/' . $destPath)) {
+            @chmod(__DIR__ . '/' . $destPath, 0664);
             echo json_encode(['success' => true, 'poster_path' => $destPath]);
             exit;
         }
@@ -2656,39 +2675,6 @@ if ($action === 'search_metadata') {
     exit;
 }
 
-if ($action === 'upload_poster') {
-    if (empty($_FILES['poster'])) {
-        http_response_code(400);
-        echo json_encode(['error' => 'No image file uploaded']);
-        exit;
-    }
-    $file = $_FILES['poster'];
-    $allowed = ['jpg', 'jpeg', 'png', 'webp'];
-    $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-    if (!in_array($ext, $allowed)) {
-        http_response_code(400);
-        echo json_encode(['error' => 'Invalid image format']);
-        exit;
-    }
-
-    $targetDir = '/var/www/html/mflix/thumbnails';
-    if (!is_dir($targetDir)) @mkdir($targetDir, 0755, true);
-
-    $filename = 'poster_' . time() . '_' . rand(1000, 9999) . '.' . $ext;
-    $targetPath = $targetDir . '/' . $filename;
-    
-    if (move_uploaded_file($file['tmp_name'], $targetPath)) {
-        echo json_encode([
-            'success' => true,
-            'poster_path' => 'thumbnails/' . $filename
-        ]);
-    } else {
-        http_response_code(500);
-        echo json_encode(['error' => 'Failed to save poster image']);
-    }
-    exit;
-}
-
 if ($action === 'get_series_episodes' || $action === 'get_episodes') {
     $seriesName = trim($_GET['series_name'] ?? '');
     $movieId = (int)($_GET['movie_id'] ?? 0);
@@ -2901,9 +2887,92 @@ if ($action === 'crawl_second_ssd') {
         echo json_encode([
             'ok' => false,
             'mounted' => isSecondSsdMounted(),
-            'error' => 'Crawler returned unexpected output'
+            'error' => 'Guard returned unexpected output'
         ]);
     }
+    exit;
+}
+
+// ── MFLIX GATE AGENT MAILBOX BRIDGE (flixScout & flixCover via MCR Core :8787) ──
+function mflixCallMcrCore(string $method, string $path, ?array $payload = null, int $timeout = 45): array {
+    $url = 'http://127.0.0.1:8787' . $path;
+    $opts = [
+        'http' => [
+            'method' => $method,
+            'timeout' => $timeout,
+            'ignore_errors' => true,
+            'header' => "Accept: application/json\r\n",
+        ],
+    ];
+    if ($payload !== null) {
+        $opts['http']['header'] .= "Content-Type: application/json\r\n";
+        $opts['http']['content'] = json_encode($payload);
+    }
+    $ctx = stream_context_create($opts);
+    $raw = @file_get_contents($url, false, $ctx);
+    if ($raw === false) {
+        return ['ok' => false, 'error' => 'MCR Core daemon (127.0.0.1:8787) is unreachable.'];
+    }
+    $decoded = @json_decode($raw, true);
+    return is_array($decoded) ? $decoded : ['ok' => false, 'error' => 'Invalid JSON from MCR Core'];
+}
+
+if ($action === 'mflix_mailbox') {
+    echo json_encode(mflixCallMcrCore('GET', '/api/mflix/ops', null, 15));
+    exit;
+}
+
+if ($action === 'mflix_run_agent') {
+    $body = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+    $agentId = strtolower(trim((string)($body['agent_id'] ?? $_GET['agent_id'] ?? 'flixscout')));
+    if (!in_array($agentId, ['flixscout', 'flixcover'], true)) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'Only flixscout and flixcover can run from MFlix Gate']);
+        exit;
+    }
+    echo json_encode(mflixCallMcrCore('POST', '/api/agents/run', ['agent_id' => $agentId, 'ignore_cap' => true], 90));
+    exit;
+}
+
+if ($action === 'mflix_sources_save') {
+    $body = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+    echo json_encode(mflixCallMcrCore('POST', '/api/mflix/sources', $body, 15));
+    exit;
+}
+
+if ($action === 'mflix_scout_approve') {
+    $body = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+    echo json_encode(mflixCallMcrCore('POST', '/api/mflix/scout/approve', $body, 120));
+    exit;
+}
+
+if ($action === 'mflix_scout_reject') {
+    $body = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+    echo json_encode(mflixCallMcrCore('POST', '/api/mflix/scout/reject', $body, 15));
+    exit;
+}
+
+if ($action === 'mflix_cover_approve') {
+    $body = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+    echo json_encode(mflixCallMcrCore('POST', '/api/mflix/cover/approve', $body, 25));
+    exit;
+}
+
+if ($action === 'mflix_cover_approve_all') {
+    $body = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+    echo json_encode(mflixCallMcrCore('POST', '/api/mflix/cover/approve_all', $body, 60));
+    exit;
+}
+
+if ($action === 'mflix_cover_redo') {
+    $body = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+    echo json_encode(mflixCallMcrCore('POST', '/api/mflix/cover/redo', $body, 30));
+    exit;
+}
+
+if ($action === 'mflix_cover_reject') {
+    $body = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+    echo json_encode(mflixCallMcrCore('POST', '/api/mflix/cover/reject', $body, 15));
     exit;
 }
 

@@ -30,12 +30,16 @@ $file = $movie['file_path'];
 $download = !empty($_GET['download']);
 $baseName = pathinfo($file, PATHINFO_FILENAME);
 
-// ── External Subtitle File Handler ──────────────────────────────────────────
+// ── External Subtitle File Handler (strictly confined to movie directory + subtitle extensions) ──
 if (strpos($track, 'ext_') === 0) {
-    $extPath = base64_decode(substr($track, 4));
-    if ($extPath && file_exists($extPath) && is_readable($extPath)) {
+    $rawPath = base64_decode(substr($track, 4), true);
+    $movieDir = realpath(dirname($file));
+    $extPath = ($rawPath !== false && is_string($rawPath)) ? realpath($rawPath) : false;
+    $allowedSubExts = ['srt', 'vtt', 'ass', 'ssa', 'sub'];
+    $fileExt = $extPath ? strtolower(pathinfo($extPath, PATHINFO_EXTENSION)) : '';
+    $inMovieDir = ($extPath && $movieDir && (strpos($extPath, rtrim($movieDir, '/') . '/') === 0));
+    if ($inMovieDir && in_array($fileExt, $allowedSubExts, true) && is_file($extPath) && is_readable($extPath)) {
         $content = file_get_contents($extPath);
-        $fileExt = strtolower(pathinfo($extPath, PATHINFO_EXTENSION));
         
         if ($download) {
             header('Content-Type: application/octet-stream');

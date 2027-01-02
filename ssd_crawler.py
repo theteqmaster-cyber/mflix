@@ -39,7 +39,7 @@ SSD_MOUNT_POINT = "/mnt/ssd_e"
 MFLIX_SSD_ROOT = "/mnt/ssd_e/mflix"
 VIDEO_EXTS = {".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v", ".ts"}
 SKIP_EXTS = {".part", ".crdownload", ".tmp", ".aria2", ".!qb"}
-POLL_INTERVAL_SEC = 5
+POLL_INTERVAL_SEC = 30
 
 WATERMARKS = [
     "THENKIRI", "DOWNLOADED", "FROM", "COM", "NET", "ORG", "kissTVSeries", "YTS",
@@ -899,23 +899,55 @@ def _acquire_crawler_lock(blocking: bool):
         return None
 
 
-def run_tick(root_dir: str = MFLIX_SSD_ROOT, blocking: bool = True) -> dict:
+def prune_probe_cache() -> None:
+    """Drop stale entries from .probe_cache.json for files no longer on disk (when SSD is mounted)."""
+    global _probe_cache_dirty
+    if not _probe_cache or not os.path.ismount(SSD_MOUNT_POINT):
+        return
+    dead = [k for k in list(_probe_cache.keys()) if not os.path.isfile(k)]
+    if dead:
+        for k in dead:
+            _probe_cache.pop(k, None)
+        _probe_cache_dirty = True
+
+
+def run_tick(root_dir: str = MFLIX_SSD_ROOT, blocking: bool = True, guard_only: bool = True) -> dict:
+    """
+    Playability & Mount Guard pass:
+      - In default guard_only=True mode (daemon), verifies existing library playability and prunes stale
+        probe cache entries WITHOUT auto-publishing new files behind flixScout's back and WITHOUT ever
+        clobbering approved series_name/title/poster_path metadata.
+      - Pass guard_only=False only if explicitly invoked with --legacy-publish.
+    """
     lock_fp = _acquire_crawler_lock(blocking=blocking)
     if lock_fp is None:
         return {
             "ok": True,
             "busy": True,
             "health": {"healthy": 0, "archived": 0, "pruned_queue": 0},
-            "crawl": {"mounted": os.path.ismount(SSD_MOUNT_POINT), "published": 0, "staged": 0, "errors": 0, "skipped": 0},
+            "crawl": {"mounted": os.path.ismount(SSD_MOUNT_POINT), "published": 0, "staged": 0, "errors": 0, "skipped": 0, "mode": "guard_only"},
         }
     try:
         load_probe_cache()
         conn = connect_db()
         try:
             health = reconcile_library_health(conn)
-            crawl = crawl_ssd_mflix(conn, root_dir=root_dir)
+            if guard_only:
+                crawl = {
+                    "mounted": os.path.ismount(SSD_MOUNT_POINT),
+                    "root": root_dir,
+                    "published": 0,
+                    "staged": 0,
+                    "errors": 0,
+                    "skipped": health.get("healthy", 0),
+                    "mode": "guard_only",
+                    "note": "New media intake & renaming is managed by MCR Core flixScout -> MFlix Gate Mailbox.",
+                }
+            else:
+                crawl = crawl_ssd_mflix(conn, root_dir=root_dir)
         finally:
             conn.close()
+        prune_probe_cache()
         save_probe_cache()
         ensure_db_permissions()
         return {"ok": True, "health": health, "crawl": crawl}
@@ -927,23 +959,25 @@ def run_tick(root_dir: str = MFLIX_SSD_ROOT, blocking: bool = True) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="MFlix Direct Folder-First SSD Auto-Publisher")
-    parser.add_argument("--once", action="store_true", help="Run a single publish + health pass and exit")
+    parser = argparse.ArgumentParser(description="MFlix Second SSD Playability & Mount Guard")
+    parser.add_argument("--once", action="store_true", help="Run a single health guard pass and exit")
+    parser.add_argument("--legacy-publish", action="store_true", help="Legacy direct auto-publish (bypass flixScout mailbox)")
     parser.add_argument("--root", default=MFLIX_SSD_ROOT, help="Override root scan directory")
     args = parser.parse_args()
 
+    guard_only = not args.legacy_publish
     if args.once:
-        res = run_tick(root_dir=args.root, blocking=True)
+        res = run_tick(root_dir=args.root, blocking=True, guard_only=guard_only)
         print(json.dumps(res))
         return 0
 
     print(
-        f"[mflix-ssd-crawler] Watching {args.root} every {POLL_INTERVAL_SEC}s (direct folder-first auto-publish)...",
+        f"[mflix-ssd-guard] Watching {args.root} every {POLL_INTERVAL_SEC}s (playability guard only; flixScout manages intake)...",
         flush=True,
     )
     while True:
         try:
-            res = run_tick(root_dir=args.root, blocking=False)
+            res = run_tick(root_dir=args.root, blocking=False, guard_only=guard_only)
             c = res["crawl"]
             h = res["health"]
             if c.get("published", 0) > 0 or c.get("errors", 0) > 0 or h.get("archived", 0) > 0:

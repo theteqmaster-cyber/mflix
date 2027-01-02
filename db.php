@@ -16,7 +16,17 @@ try {
     exit;
 }
 
+define('MFLIX_DB_SCHEMA_VERSION', 4);
+
 function initDbSchema($db) {
+    // Fast-path: skip expensive DDL & ALTER TABLE write locks once schema is current
+    try {
+        $curVer = (int)$db->query("PRAGMA user_version")->fetchColumn();
+        if ($curVer >= MFLIX_DB_SCHEMA_VERSION) {
+            return;
+        }
+    } catch (Exception $e) {}
+
     $db->exec("
         CREATE TABLE IF NOT EXISTS movies (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -128,6 +138,61 @@ function initDbSchema($db) {
             detected_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             reason TEXT DEFAULT 'Physical file removed from disk'
         );
+        CREATE TABLE IF NOT EXISTS mflix_scout_suggestions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kind TEXT NOT NULL DEFAULT 'new_intake',
+            source_root TEXT NOT NULL DEFAULT 'ssd',
+            source_path TEXT NOT NULL,
+            movie_id INTEGER,
+            current_filename TEXT NOT NULL,
+            proposed_filename TEXT NOT NULL,
+            proposed_dest_path TEXT NOT NULL,
+            proposed_title TEXT NOT NULL,
+            proposed_type TEXT NOT NULL DEFAULT 'movie',
+            proposed_series_name TEXT,
+            proposed_season INTEGER,
+            proposed_episode INTEGER,
+            proposed_episode_title TEXT,
+            proposed_year INTEGER,
+            runtime INTEGER,
+            file_size INTEGER DEFAULT 0,
+            codec_summary TEXT,
+            duplicate_of_id INTEGER,
+            duplicate_note TEXT,
+            reason TEXT,
+            confidence REAL DEFAULT 0.9,
+            status TEXT NOT NULL DEFAULT 'pending',
+            rollback_json TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS mflix_cover_suggestions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            target_kind TEXT NOT NULL DEFAULT 'movie',
+            target_key TEXT NOT NULL,
+            movie_ids_json TEXT NOT NULL,
+            display_title TEXT NOT NULL,
+            media_type TEXT NOT NULL DEFAULT 'movie',
+            current_poster TEXT,
+            proposed_poster_local TEXT,
+            proposed_backdrop_local TEXT,
+            source_name TEXT,
+            source_url TEXT,
+            proposed_canonical_title TEXT,
+            proposed_year INTEGER,
+            proposed_genres TEXT,
+            proposed_overview TEXT,
+            confidence REAL DEFAULT 0.85,
+            hint_used TEXT,
+            status TEXT NOT NULL DEFAULT 'pending',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS mflix_ignored_paths (
+            file_path TEXT PRIMARY KEY,
+            reason TEXT DEFAULT 'Rejected in MFlix Gate Mailbox',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
     ");
 
     // Add missing columns if upgrading existing schema
@@ -136,45 +201,22 @@ function initDbSchema($db) {
     try { $db->exec("ALTER TABLE movies ADD COLUMN series_name TEXT"); } catch (Exception $e) {}
     try { $db->exec("ALTER TABLE movies ADD COLUMN episode_title TEXT"); } catch (Exception $e) {}
     try { $db->exec("ALTER TABLE movies ADD COLUMN is_available INTEGER DEFAULT 1"); } catch (Exception $e) {}
+    try { $db->exec("ALTER TABLE movies ADD COLUMN metadata_locked INTEGER DEFAULT 0"); } catch (Exception $e) {}
     try { $db->exec("CREATE INDEX IF NOT EXISTS idx_movies_file ON movies(file_path)"); } catch (Exception $e) {}
     try { $db->exec("CREATE INDEX IF NOT EXISTS idx_queue_file ON import_queue(file_path)"); } catch (Exception $e) {}
+    try { $db->exec("CREATE INDEX IF NOT EXISTS idx_scout_status ON mflix_scout_suggestions(status, source_path)"); } catch (Exception $e) {}
+    try { $db->exec("CREATE INDEX IF NOT EXISTS idx_cover_status ON mflix_cover_suggestions(status, target_key)"); } catch (Exception $e) {}
 
     // Ensure power_save_mode exists default 'on'
     $stmt = $db->prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('power_save_mode', 'on')");
     $stmt->execute();
 
-    // 100% Offline Fresh Start Migration:
-    // Move all existing movies into import_queue as pending and reset movies table
-    $migratedCheck = $db->query("SELECT value FROM settings WHERE key = 'offline_fresh_migrated'")->fetchColumn();
-    if (!$migratedCheck) {
-        // Move current movies back into import_queue with status 'pending'
-        $existingMovies = $db->query("SELECT * FROM movies")->fetchAll();
-        $insertQ = $db->prepare("
-            INSERT OR REPLACE INTO import_queue (
-                file_path, filename, file_size, title, type, series_name, season, episode,
-                episode_title, year, overview, poster_path, backdrop_path, genres, runtime, rating, status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
-        ");
-        foreach ($existingMovies as $m) {
-            $fn = basename($m['file_path'] ?? ($m['title'] . '.mp4'));
-            $insertQ->execute([
-                $m['file_path'], $fn, $m['file_size'] ?? 0, $m['title'], $m['type'] ?? 'movie',
-                $m['series_name'] ?? null, $m['season'] ?? null, $m['episode'] ?? null,
-                $m['episode_title'] ?? null, $m['year'] ?? null, $m['overview'] ?? null,
-                $m['poster_path'] ?? null, $m['backdrop_path'] ?? null, $m['genres'] ?? null,
-                $m['runtime'] ?? null, $m['rating'] ?? 7.5
-            ]);
-        }
-        // Empty movies table for clean slate approval
-        $db->exec("DELETE FROM movies");
-        // Clear stale deleted files
-        $db->exec("DELETE FROM deleted_files");
-        // Drop obsolete online scraping / torrent tables
-        try { $db->exec("DROP TABLE IF EXISTS wishlist"); } catch(Exception $e) {}
-        try { $db->exec("DROP TABLE IF EXISTS requests"); } catch(Exception $e) {}
+    // Ensure offline_fresh_migrated exists so existing libraries are never wiped
+    $stmt2 = $db->prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('offline_fresh_migrated', '1')");
+    $stmt2->execute();
 
-        $db->exec("INSERT OR REPLACE INTO settings (key, value) VALUES ('offline_fresh_migrated', '1')");
-    }
+    // Lock schema version so subsequent requests skip DDL entirely
+    $db->exec("PRAGMA user_version = " . MFLIX_DB_SCHEMA_VERSION . ";");
 }
 
 initDbSchema($db);

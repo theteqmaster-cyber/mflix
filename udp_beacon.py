@@ -16,6 +16,28 @@ UDP_PORT = 45456
 
 
 def get_master_password() -> str:
+    env_val = os.environ.get("GATEWAY_MASTER_PASSWORD", "").strip()
+    if env_val:
+        return env_val
+    for env_path in (
+        "/etc/mphatic-gateway.env",
+        "/home/mphatic/.config/mphatic-gateway/gateway.env",
+        "/var/www/html/.env",
+    ):
+        try:
+            if not os.path.isfile(env_path):
+                continue
+            with open(env_path, "r", encoding="utf-8", errors="ignore") as f:
+                for raw_line in f:
+                    line = raw_line.strip()
+                    if not line or line.startswith("#"):
+                        continue
+                    if line.startswith("GATEWAY_MASTER_PASSWORD="):
+                        val = line.split("=", 1)[1].strip().strip("\"'")
+                        if val:
+                            return val
+        except Exception:
+            pass
     try:
         with open("/var/www/html/ci_guard.php", "r", encoding="utf-8", errors="ignore") as f:
             src = f.read()
@@ -24,13 +46,14 @@ def get_master_password() -> str:
             return m.group(1)
     except Exception:
         pass
-    return "wish2026"
+    return ""
 
 
 def get_gateway_id() -> str:
     host = socket.gethostname() or "mphatic"
-    seed = f"mflix_gateway_v1_{host}_{get_master_password()}"
-    return hashlib.sha256(seed.encode("utf-8")).hexdigest()[:24]
+    # Matches mobile_api.php hash('sha256', gethostname() . getMasterPassword())
+    seed = f"{host}{get_master_password()}"
+    return hashlib.sha256(seed.encode("utf-8")).hexdigest()
 
 
 def get_lan_ip_and_ssid():

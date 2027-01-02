@@ -2717,6 +2717,182 @@ require_once 'db.php';
                 gap: 0.6rem;
             }
         }
+        /* ── MFLIX GATE AGENT MAILBOX (flixScout + flixCover) ── */
+        .mb-agent-strip {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+            gap: 14px;
+            margin-bottom: 18px;
+        }
+        .mb-agent-card {
+            background: rgba(15, 23, 42, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.10);
+            border-top: 3px solid var(--primary-rose);
+            border-radius: 14px;
+            padding: 14px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .mb-agent-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .mb-source-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 7px;
+        }
+        .mb-source-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 0.73rem;
+            font-weight: 600;
+            border: 1px solid rgba(148, 163, 184, 0.28);
+            background: rgba(30, 41, 59, 0.75);
+            color: #cbd5e1;
+            cursor: pointer;
+            transition: all 0.16s ease;
+        }
+        .mb-source-chip.active {
+            border-color: rgba(56, 189, 248, 0.55);
+            background: rgba(14, 165, 233, 0.18);
+            color: #e0f2fe;
+        }
+        .mb-tabs {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 16px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            padding-bottom: 10px;
+        }
+        .mb-tab-btn {
+            background: rgba(30, 41, 59, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.10);
+            color: #cbd5e1;
+            padding: 8px 16px;
+            border-radius: 10px;
+            font-size: 0.84rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+        }
+        .mb-tab-btn.active {
+            background: linear-gradient(135deg, #e11d48, #be123c);
+            border-color: rgba(251, 113, 133, 0.6);
+            color: #fff;
+            box-shadow: 0 4px 14px rgba(225, 29, 72, 0.32);
+        }
+        .mb-scout-card {
+            background: rgba(15, 23, 42, 0.78);
+            border: 1px solid rgba(255, 255, 255, 0.10);
+            border-left: 4px solid #38bdf8;
+            border-radius: 14px;
+            padding: 14px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .mb-scout-card.cleanup { border-left-color: #f59e0b; }
+        .mb-scout-card.duplicate { border-left-color: #ef4444; background: rgba(69, 10, 10, 0.32); }
+        .mb-diff-box {
+            background: rgba(2, 6, 23, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            border-radius: 10px;
+            padding: 9px 12px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 0.75rem;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            word-break: break-all;
+        }
+        .mb-edit-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 8px;
+        }
+        .mb-edit-grid label {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            font-size: 0.7rem;
+            color: #94a3b8;
+            font-weight: 600;
+        }
+        .mb-edit-grid input, .mb-edit-grid select {
+            background: rgba(2, 6, 23, 0.78);
+            border: 1px solid rgba(148, 163, 184, 0.28);
+            color: #f8fafc;
+            border-radius: 8px;
+            padding: 6px 9px;
+            font-size: 0.8rem;
+        }
+        .mb-cover-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+            gap: 16px;
+        }
+        .mb-cover-card {
+            background: rgba(15, 23, 42, 0.82);
+            border: 1px solid rgba(255, 255, 255, 0.10);
+            border-radius: 14px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        .mb-cover-top {
+            display: flex;
+            gap: 12px;
+            padding: 13px;
+        }
+        .mb-cover-img {
+            width: 96px;
+            height: 142px;
+            object-fit: cover;
+            border-radius: 9px;
+            flex-shrink: 0;
+            background: #020617;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+        }
+        .mb-pill {
+            display: inline-flex;
+            align-items: center;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 0.67rem;
+            font-weight: 700;
+            background: rgba(148, 163, 184, 0.16);
+            color: #e2e8f0;
+        }
+        .mb-pill.ok { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; }
+        .mb-pill.warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+        .mb-pill.rose { background: rgba(225, 29, 72, 0.22); color: #fda4af; }
+        .mb-pill.sky { background: rgba(14, 165, 233, 0.20); color: #7dd3fc; }
+        .mb-toast {
+            position: fixed;
+            bottom: 22px;
+            right: 22px;
+            z-index: 9999;
+            background: rgba(15, 23, 42, 0.96);
+            border: 1px solid rgba(225, 29, 72, 0.55);
+            color: #f8fafc;
+            padding: 10px 16px;
+            border-radius: 11px;
+            font-size: 0.83rem;
+            font-weight: 600;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+            display: none;
+        }
     </style>
 </head>
 <body>
@@ -3220,33 +3396,96 @@ require_once 'db.php';
             </div>
         </section>
 
-        <!-- ── VIEW 4: STAGING REVIEW QUEUE ── -->
+        <!-- ── VIEW 4: MFLIX GATE AGENT MAILBOX (flixScout • flixCover • Manual Staging) ── -->
         <section class="view-section" id="queueView">
             <div class="queue-header">
                 <div class="queue-title">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                    <span>Staging Review Queue</span>
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+                    <span>MFlix Gate Agent Mailbox</span>
                     <span id="queueCountHeader" class="meta-pill" style="color: var(--primary-rose); border-color: rgba(225, 29, 72, 0.3);">0 Pending</span>
                 </div>
                 <div style="display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap;">
-                    <button class="btn-review" id="btnCrawlSsdNow" onclick="crawlSecondSsdNow()" style="background: #4f46e5;">
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-                        <span>Scan Second SSD Now</span>
+                    <button class="btn-review" id="btnCrawlSsdNow" onclick="runMflixGateAgent('flixscout')" style="background: #4f46e5;">
+                        <span>▶ Scan 4 Sources (flixScout)</span>
                     </button>
-                    <button class="btn-review" onclick="openAddMediaModal()">
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-                        <span>Move Files to Staging</span>
+                    <button class="btn-review" id="btnRunFlixCover" onclick="runMflixGateAgent('flixcover')" style="background: #be123c;">
+                        <span>🎨 Hunt Covers (flixCover)</span>
                     </button>
+                    <button class="btn-review" onclick="openAddMediaModal()" style="background: #334155;">
+                        <span>+ Manual File Picker</span>
+                    </button>
+                    <a class="btn-review" href="/mcrcore/" target="_blank" style="background: #0f172a; text-decoration: none;">
+                        <span>↗ MCR Core Ops</span>
+                    </a>
                 </div>
             </div>
 
-            <div id="queueEmptyNotice" style="display: none; text-align: center; padding: 4rem 1rem;">
-                <h3 style="color: var(--text-heading); margin-bottom: 0.4rem;">Staging Queue Clear</h3>
-                <p style="color: var(--text-muted); font-size: 0.88rem;">All local media files have been verified and approved into the library. Second-SSD crawler watches <code>/mnt/ssd_e/mflix</code> actively.</p>
+            <!-- Live MFlix Operations Agent Strip -->
+            <div class="mb-agent-strip">
+                <div class="mb-agent-card">
+                    <div class="mb-agent-head">
+                        <div>
+                            <div style="font-weight:800;font-size:0.95rem;color:#fb7185">📥 flixScout — Disk &amp; Filename Gatekeeper</div>
+                            <div style="font-size:0.74rem;color:#94a3b8" id="mbScoutMeta">100% offline • Active-download &amp; short-clip shield</div>
+                        </div>
+                        <span class="mb-pill sky" id="mbScoutStatusBadge">Loading...</span>
+                    </div>
+                    <div style="font-size:0.72rem;color:#94a3b8;font-weight:700">Locked Watch Sources (click to toggle):</div>
+                    <div class="mb-source-row" id="mbSourcesRow"></div>
+                </div>
+                <div class="mb-agent-card" style="border-top-color:#38bdf8">
+                    <div class="mb-agent-head">
+                        <div>
+                            <div style="font-weight:800;font-size:0.95rem;color:#7dd3fc">🎨 flixCover — Movies • Series • Anime Art</div>
+                            <div style="font-size:0.74rem;color:#94a3b8" id="mbCoverMeta">AniList • TVMaze • IMDb + Wikipedia • 100% local offline cache</div>
+                        </div>
+                        <span class="mb-pill ok" id="mbCoverStatusBadge">Loading...</span>
+                    </div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+                        <span style="font-size:0.76rem;color:#cbd5e1" id="mbCoverStatsLine">Checking local offline art coverage...</span>
+                        <button type="button" class="btn-review" id="btnApproveAllCovers" onclick="approveAllCovers()" style="background:#059669;padding:6px 12px;font-size:0.75rem;display:none">✅ Approve All High-Confidence</button>
+                    </div>
+                </div>
             </div>
 
-            <div class="queue-list" id="queueList"></div>
+            <!-- 2-Tab Agent Mailbox Switcher -->
+            <div class="mb-tabs">
+                <button type="button" class="mb-tab-btn active" id="mbTabScoutBtn" onclick="switchMailboxTab('scout')">
+                    <span>📥 Media &amp; Filenames (flixScout)</span>
+                    <span class="mb-pill warn" id="mbTabScoutCnt">0</span>
+                </button>
+                <button type="button" class="mb-tab-btn" id="mbTabCoverBtn" onclick="switchMailboxTab('cover')">
+                    <span>🎨 Cover Art &amp; Info (flixCover)</span>
+                    <span class="mb-pill rose" id="mbTabCoverCnt">0</span>
+                </button>
+            </div>
+
+            <!-- Panel 1: flixScout Suggestions -->
+            <div id="mbPanelScout">
+                <div id="mbScoutList" class="queue-list" style="gap:12px"></div>
+                <div id="mbScoutEmpty" style="display:none;text-align:center;padding:3rem 1rem">
+                    <h3 style="color:var(--text-heading);margin-bottom:0.4rem">flixScout Inbox Clear</h3>
+                    <p style="color:var(--text-muted);font-size:0.86rem">No pending new media arrivals or messy filenames. Click <b>▶ Scan 4 Sources</b> anytime after downloading.</p>
+                </div>
+            </div>
+
+            <!-- Panel 2: flixCover Suggestions -->
+            <div id="mbPanelCover" style="display:none">
+                <div id="mbCoverGrid" class="mb-cover-grid"></div>
+                <div id="mbCoverEmpty" style="display:none;text-align:center;padding:3rem 1rem">
+                    <h3 style="color:var(--text-heading);margin-bottom:0.4rem">flixCover Inbox Clear</h3>
+                    <p style="color:var(--text-muted);font-size:0.86rem">Click <b>🎨 Hunt Covers</b> to fetch &amp; locally cache HD covers for Movies, Series, and Anime.</p>
+                </div>
+            </div>
+
+            <!-- Legacy Manual Staging Queue (shown only if items were manually returned to review) -->
+            <div id="legacyQueueWrap" style="display:none;margin-top:22px">
+                <h3 style="color:#cbd5e1;font-size:0.9rem;margin-bottom:10px">Manual Review Queue Items</h3>
+                <div class="queue-list" id="queueList"></div>
+            </div>
+            <div id="queueEmptyNotice" style="display:none"></div>
         </section>
+        <div id="mbToast" class="mb-toast"></div>
 
         <!-- ── VIEW 5: DELETED / MISSING / UNPLAYABLE MEDIA ── -->
         <section class="view-section" id="deletedView">
@@ -3531,17 +3770,23 @@ require_once 'db.php';
             const dataPromise = Promise.all([
                 loadCatalog(),
                 loadQueue(),
+                loadMflixMailbox(),
                 loadDeletedFiles(),
                 loadExistingSeries()
             ]);
 
             await Promise.all([minSplashPromise, dataPromise]);
 
-            // Periodic background sync so newly crawled second-SSD files & error changes appear automatically
+            if ((window.location.hash || '').toLowerCase() === '#mailbox') {
+                switchView('queue');
+            }
+
+            // Periodic background sync so newly staged flixScout/flixCover items & health changes appear automatically
             setInterval(() => {
                 loadQueue();
+                loadMflixMailbox();
                 loadDeletedFiles();
-            }, 12000);
+            }, 15000);
 
             // Silky Splash Screen Dissolve
             const splash = document.getElementById('mflix-splash');
@@ -3652,9 +3897,332 @@ require_once 'db.php';
                 const data = await res.json();
                 stagingQueue = data.items || [];
                 renderQueue(stagingQueue);
-                updateQueueBadge(stagingQueue.length);
+                refreshCombinedMailboxBadge();
             } catch(e) {
                 console.error("Failed to load queue", e);
+            }
+        }
+
+        // ── MFLIX GATE AGENT MAILBOX (flixScout + flixCover) ──
+        let mflixMailboxData = null;
+        let activeMailboxTab = 'scout';
+
+        function showMbToast(msg) {
+            const el = document.getElementById('mbToast');
+            if (!el) return;
+            el.textContent = msg;
+            el.style.display = 'block';
+            clearTimeout(window._mbToastT);
+            window._mbToastT = setTimeout(() => { el.style.display = 'none'; }, 4200);
+        }
+
+        function refreshCombinedMailboxBadge() {
+            const scoutCnt = (mflixMailboxData?.counts?.scout_pending) || 0;
+            const coverCnt = (mflixMailboxData?.counts?.cover_pending) || 0;
+            const total = scoutCnt + coverCnt + (stagingQueue?.length || 0);
+            updateQueueBadge(total);
+            const sEl = document.getElementById('mbTabScoutCnt');
+            const cEl = document.getElementById('mbTabCoverCnt');
+            if (sEl) sEl.textContent = scoutCnt;
+            if (cEl) cEl.textContent = coverCnt;
+        }
+
+        function switchMailboxTab(tab) {
+            activeMailboxTab = tab;
+            document.getElementById('mbTabScoutBtn')?.classList.toggle('active', tab === 'scout');
+            document.getElementById('mbTabCoverBtn')?.classList.toggle('active', tab === 'cover');
+            const pS = document.getElementById('mbPanelScout');
+            const pC = document.getElementById('mbPanelCover');
+            if (pS) pS.style.display = tab === 'scout' ? 'block' : 'none';
+            if (pC) pC.style.display = tab === 'cover' ? 'block' : 'none';
+        }
+
+        async function loadMflixMailbox() {
+            try {
+                const res = await fetch('api.php?action=mflix_mailbox');
+                const data = await res.json();
+                if (!data || !data.ok) return;
+                mflixMailboxData = data;
+                renderMflixMailbox(data);
+                refreshCombinedMailboxBadge();
+            } catch (e) {
+                console.error('Failed to load MFlix Mailbox', e);
+            }
+        }
+
+        function renderMflixMailbox(d) {
+            const cnt = d.counts || {};
+            const fsAg = (d.agents || []).find(a => a.id === 'flixscout') || {};
+            const fcAg = (d.agents || []).find(a => a.id === 'flixcover') || {};
+
+            const sb = document.getElementById('mbScoutStatusBadge');
+            if (sb) sb.textContent = `${fsAg.last_status || 'ready'} • ${cnt.scout_pending || 0} pending`;
+            const cb = document.getElementById('mbCoverStatusBadge');
+            if (cb) cb.textContent = `${fcAg.last_status || 'ready'} • ${cnt.cover_pending || 0} staged`;
+            const cl = document.getElementById('mbCoverStatsLine');
+            if (cl) cl.innerHTML = `<b>${cnt.missing_local_covers || 0}</b> catalog item(s) missing local offline art • <b>${cnt.cover_pending || 0}</b> ready to approve`;
+            const btnAll = document.getElementById('btnApproveAllCovers');
+            if (btnAll) btnAll.style.display = (cnt.cover_pending || 0) > 0 ? 'inline-flex' : 'none';
+
+            // 4 Locked Sources toggle chips
+            const srcRow = document.getElementById('mbSourcesRow');
+            if (srcRow) {
+                const srcs = d.sources || [];
+                srcRow.innerHTML = srcs.map(s => `
+                    <button type="button" class="mb-source-chip ${s.enabled ? 'active' : ''}" onclick="toggleMflixSource('${escapeHtml(s.id)}')" title="${escapeHtml(s.path)}">
+                        <span>${s.enabled ? '✓' : '✕'}</span>
+                        <span>${escapeHtml(s.label)}</span>
+                    </button>
+                `).join('');
+            }
+
+            // Tab 1: flixScout Suggestions
+            const sList = document.getElementById('mbScoutList');
+            const sEmpty = document.getElementById('mbScoutEmpty');
+            const scoutItems = d.scout_pending || [];
+            if (sList && sEmpty) {
+                if (!scoutItems.length) {
+                    sList.innerHTML = '';
+                    sEmpty.style.display = 'block';
+                } else {
+                    sEmpty.style.display = 'none';
+                    sList.innerHTML = scoutItems.map(it => {
+                        const isCleanup = it.kind === 'rename_cleanup';
+                        const isDup = Boolean(it.duplicate_of_id);
+                        const cardCls = isDup ? 'duplicate' : (isCleanup ? 'cleanup' : '');
+                        const kindBadge = isDup
+                            ? '<span class="mb-pill rose">⚠ DUPLICATE ALERT</span>'
+                            : (isCleanup ? '<span class="mb-pill warn">🧹 FILENAME / TITLE CLEANUP</span>' : '<span class="mb-pill sky">📥 NEW MEDIA → MOVE TO SSD</span>');
+                        const sizeLabel = it.file_size ? formatBytes(it.file_size) : '';
+                        const rtLabel = it.runtime ? `${it.runtime}m` : '';
+                        return `
+                            <div class="mb-scout-card ${cardCls}" id="scoutCard_${it.id}">
+                                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                                    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                                        ${kindBadge}
+                                        <span class="mb-pill">${escapeHtml((it.source_root || 'ssd').toUpperCase())}</span>
+                                        <span class="mb-pill ok">${escapeHtml((it.proposed_type || 'movie').toUpperCase())}</span>
+                                        ${sizeLabel ? `<span class="mb-pill">${sizeLabel}</span>` : ''}
+                                        ${rtLabel ? `<span class="mb-pill">${rtLabel}</span>` : ''}
+                                        ${it.codec_summary ? `<span class="mb-pill">${escapeHtml(it.codec_summary)}</span>` : ''}
+                                    </div>
+                                    <div style="display:flex;gap:6px;flex-wrap:wrap">
+                                        <button type="button" class="btn-review" onclick="approveScoutCard(${it.id}, this)" style="background:#059669;padding:6px 13px;font-size:0.76rem">✅ Approve &amp; ${isCleanup ? 'Apply' : 'Add to MFlix'}</button>
+                                        <button type="button" class="btn-review" onclick="rejectScoutCard(${it.id}, this)" style="background:#475569;padding:6px 11px;font-size:0.76rem">✕ Ignore</button>
+                                    </div>
+                                </div>
+                                ${it.duplicate_note ? `<div style="font-size:0.78rem;color:#fca5a5;font-weight:700">⚠ ${escapeHtml(it.duplicate_note)}</div>` : ''}
+                                <div class="mb-diff-box">
+                                    <div style="color:#fda4af">- From: ${escapeHtml(it.source_path)}</div>
+                                    <div style="color:#6ee7b7">+ To:   ${escapeHtml(it.proposed_dest_path)}</div>
+                                </div>
+                                <div class="mb-edit-grid">
+                                    <label>Catalog Title
+                                        <input id="scTitle_${it.id}" value="${escapeHtml(it.proposed_title || '')}">
+                                    </label>
+                                    <label>Type
+                                        <select id="scType_${it.id}">
+                                            <option value="movie" ${it.proposed_type==='movie'?'selected':''}>Movie</option>
+                                            <option value="series" ${it.proposed_type==='series'?'selected':''}>TV Series</option>
+                                            <option value="anime" ${it.proposed_type==='anime'?'selected':''}>Anime</option>
+                                        </select>
+                                    </label>
+                                    <label>Series Name (blank if movie)
+                                        <input id="scSeries_${it.id}" value="${escapeHtml(it.proposed_series_name || '')}">
+                                    </label>
+                                    <label>Season / Ep / Year
+                                        <div style="display:flex;gap:4px">
+                                            <input id="scSeason_${it.id}" type="number" placeholder="S" value="${it.proposed_season || ''}" style="width:33%">
+                                            <input id="scEp_${it.id}" type="number" placeholder="E" value="${it.proposed_episode || ''}" style="width:33%">
+                                            <input id="scYear_${it.id}" type="number" placeholder="Yr" value="${it.proposed_year || ''}" style="width:34%">
+                                        </div>
+                                    </label>
+                                    <label style="grid-column:span 2">Clean Filename on SSD
+                                        <input id="scFname_${it.id}" value="${escapeHtml(it.proposed_filename || '')}">
+                                    </label>
+                                </div>
+                                <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:0.74rem;color:#94a3b8">
+                                    <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:#cbd5e1">
+                                        <input type="checkbox" id="scRename_${it.id}" checked> ${isCleanup ? 'Rename physical file on SSD' : 'Move cleanly to /mnt/ssd_e/mflix & free NVMe space'}
+                                    </label>
+                                    <span>${escapeHtml(it.reason || '')}</span>
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+                }
+            }
+
+            // Tab 2: flixCover Suggestions
+            const cGrid = document.getElementById('mbCoverGrid');
+            const cEmpty = document.getElementById('mbCoverEmpty');
+            const coverItems = d.cover_pending || [];
+            if (cGrid && cEmpty) {
+                if (!coverItems.length) {
+                    cGrid.innerHTML = '';
+                    cEmpty.style.display = 'block';
+                } else {
+                    cEmpty.style.display = 'none';
+                    cGrid.innerHTML = coverItems.map(it => {
+                        let epIds = [];
+                        try { epIds = JSON.parse(it.movie_ids_json || '[]'); } catch(e) {}
+                        const confPct = Math.round((it.confidence || 0.8) * 100);
+                        return `
+                            <div class="mb-cover-card" id="coverCard_${it.id}">
+                                <div class="mb-cover-top">
+                                    <img class="mb-cover-img" src="${escapeHtml(it.proposed_poster_local || 'icon.png')}?v=${encodeURIComponent(it.updated_at || '')}" onerror="this.src='icon.png'">
+                                    <div style="display:flex;flex-direction:column;gap:5px;min-width:0;flex:1">
+                                        <div style="font-weight:800;font-size:0.9rem;color:#f8fafc;line-height:1.25">${escapeHtml(it.display_title)}</div>
+                                        <div style="display:flex;gap:5px;flex-wrap:wrap">
+                                            <span class="mb-pill rose">${escapeHtml((it.media_type || 'movie').toUpperCase())}</span>
+                                            <span class="mb-pill sky">${escapeHtml(it.source_name || 'Web')}</span>
+                                            <span class="mb-pill ok">${confPct}% match</span>
+                                            ${epIds.length > 1 ? `<span class="mb-pill warn">${epIds.length} eps</span>` : ''}
+                                        </div>
+                                        <div style="font-size:0.73rem;color:#cbd5e1">${escapeHtml(it.proposed_genres || '')}${it.proposed_year ? ' • ' + it.proposed_year : ''}</div>
+                                        <div style="font-size:0.71rem;color:#94a3b8;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">${escapeHtml(it.proposed_overview || 'Local offline HD poster ready to cache.')}</div>
+                                    </div>
+                                </div>
+                                <div style="padding:0 13px 13px;display:flex;flex-direction:column;gap:8px;margin-top:auto">
+                                    <div style="display:flex;gap:6px">
+                                        <input id="covHint_${it.id}" placeholder="Wrong cover? Type exact title/year hint..." style="flex:1;background:rgba(2,6,23,0.75);border:1px solid rgba(148,163,184,0.28);color:#f8fafc;border-radius:8px;padding:5px 9px;font-size:0.74rem">
+                                        <button type="button" class="btn-review" onclick="redoCoverCard(${it.id}, this)" style="background:#334155;padding:5px 10px;font-size:0.73rem">🔄 Redo</button>
+                                    </div>
+                                    <div style="display:flex;gap:7px">
+                                        <button type="button" class="btn-review" onclick="approveCoverCard(${it.id}, this)" style="flex:1;justify-content:center;background:#059669;padding:7px 10px;font-size:0.76rem">✅ Approve Offline Cover</button>
+                                        <button type="button" class="btn-review" onclick="rejectCoverCard(${it.id}, this)" style="background:#475569;padding:7px 11px;font-size:0.76rem">✕</button>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+                }
+            }
+        }
+
+        async function toggleMflixSource(srcId) {
+            if (!mflixMailboxData || !mflixMailboxData.sources) return;
+            const next = mflixMailboxData.sources.map(s => s.id === srcId ? { ...s, enabled: !s.enabled } : s);
+            const r = await fetch('api.php?action=mflix_sources_save', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sources: next })
+            }).then(x => x.json());
+            if (r.ok) {
+                showMbToast('Updated flixScout watch sources!');
+                await loadMflixMailbox();
+            }
+        }
+
+        async function runMflixGateAgent(agentId) {
+            const btn = document.getElementById(agentId === 'flixscout' ? 'btnCrawlSsdNow' : 'btnRunFlixCover');
+            const orig = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '<span>⏳ Running ' + agentId + '...</span>'; }
+            showMbToast(`Running ${agentId}...`);
+            try {
+                const r = await fetch('api.php?action=mflix_run_agent', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ agent_id: agentId })
+                }).then(x => x.json());
+                showMbToast(r.summary || (r.ok ? `${agentId} finished!` : (r.error || 'Failed')));
+                await Promise.all([loadMflixMailbox(), loadCatalog()]);
+                switchMailboxTab(agentId === 'flixscout' ? 'scout' : 'cover');
+            } catch (e) {
+                showMbToast('Error: ' + e.message);
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+            }
+        }
+
+        async function approveScoutCard(id, btnEl) {
+            if (btnEl) { btnEl.disabled = true; btnEl.textContent = '⏳ Applying...'; }
+            const payload = {
+                id,
+                title: document.getElementById(`scTitle_${id}`)?.value || '',
+                type: document.getElementById(`scType_${id}`)?.value || 'movie',
+                series_name: document.getElementById(`scSeries_${id}`)?.value || '',
+                season: document.getElementById(`scSeason_${id}`)?.value || '',
+                episode: document.getElementById(`scEp_${id}`)?.value || '',
+                year: document.getElementById(`scYear_${id}`)?.value || '',
+                filename: document.getElementById(`scFname_${id}`)?.value || '',
+                rename_or_move: Boolean(document.getElementById(`scRename_${id}`)?.checked),
+            };
+            const r = await fetch('api.php?action=mflix_scout_approve', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            }).then(x => x.json());
+            if (r.ok) {
+                showMbToast(`✅ Approved "${r.title}"!`);
+                await Promise.all([loadMflixMailbox(), loadCatalog(), loadExistingSeries()]);
+            } else {
+                showMbToast('⚠ ' + (r.error || 'Approve failed'));
+                if (btnEl) { btnEl.disabled = false; btnEl.textContent = '✅ Approve'; }
+            }
+        }
+
+        async function rejectScoutCard(id, btnEl) {
+            if (btnEl) btnEl.disabled = true;
+            const r = await fetch('api.php?action=mflix_scout_reject', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id, ignore_forever: true })
+            }).then(x => x.json());
+            if (r.ok) {
+                showMbToast('Dismissed & added to ignore list.');
+                await loadMflixMailbox();
+            }
+        }
+
+        async function approveCoverCard(id, btnEl) {
+            if (btnEl) { btnEl.disabled = true; btnEl.textContent = '⏳ Caching...'; }
+            const r = await fetch('api.php?action=mflix_cover_approve', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id, apply_metadata: true })
+            }).then(x => x.json());
+            if (r.ok) {
+                showMbToast(`✅ Cached offline cover (${r.updated_rows} item(s) updated)!`);
+                await Promise.all([loadMflixMailbox(), loadCatalog()]);
+            } else {
+                showMbToast('⚠ ' + (r.error || 'Cover approve failed'));
+                if (btnEl) { btnEl.disabled = false; btnEl.textContent = '✅ Approve Offline Cover'; }
+            }
+        }
+
+        async function approveAllCovers() {
+            const btn = document.getElementById('btnApproveAllCovers');
+            if (btn) { btn.disabled = true; btn.textContent = '⏳ Approving all...'; }
+            const r = await fetch('api.php?action=mflix_cover_approve_all', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ min_confidence: 0.72 })
+            }).then(x => x.json());
+            showMbToast(`✅ Approved ${r.applied || 0} offline cover(s)!`);
+            if (btn) { btn.disabled = false; btn.textContent = '✅ Approve All High-Confidence'; }
+            await Promise.all([loadMflixMailbox(), loadCatalog()]);
+        }
+
+        async function redoCoverCard(id, btnEl) {
+            const hint = (document.getElementById(`covHint_${id}`)?.value || '').trim();
+            if (btnEl) { btnEl.disabled = true; btnEl.textContent = '⏳...'; }
+            const r = await fetch('api.php?action=mflix_cover_redo', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id, hint })
+            }).then(x => x.json());
+            if (r.ok) {
+                showMbToast('🔄 Found updated cover candidate!');
+                await loadMflixMailbox();
+            } else {
+                showMbToast('⚠ ' + (r.error || 'No cover found'));
+                if (btnEl) { btnEl.disabled = false; btnEl.textContent = '🔄 Redo'; }
+            }
+        }
+
+        async function rejectCoverCard(id, btnEl) {
+            if (btnEl) btnEl.disabled = true;
+            const r = await fetch('api.php?action=mflix_cover_reject', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id })
+            }).then(x => x.json());
+            if (r.ok) {
+                showMbToast('Cover dismissed.');
+                await loadMflixMailbox();
             }
         }
 
@@ -3901,13 +4469,23 @@ require_once 'db.php';
             `).join('');
         }
 
+        function resolveMediaArt(rawPath, id, type = 'poster') {
+            const p = (rawPath || '').trim();
+            if (!p) return `thumb.php?id=${id}&type=${type}`;
+            // Always route absolute SSD paths (/mnt/ssd_e/...) and external HTTP URLs through thumb.php for offline caching & zero 404s
+            if (p.startsWith('/') || /^https?:\/\//i.test(p)) {
+                return `thumb.php?id=${id}&type=${type}`;
+            }
+            return p;
+        }
+
         function displayHeroSlide(index, animate = true) {
             if (!heroSlides || heroSlides.length === 0) return;
             heroCurrentSlideIndex = (index + heroSlides.length) % heroSlides.length;
             heroFeaturedMedia = heroSlides[heroCurrentSlideIndex];
             if (!heroFeaturedMedia) return;
 
-            const bgUrl = heroFeaturedMedia.backdrop_path || heroFeaturedMedia.poster_path || `thumb.php?id=${heroFeaturedMedia.id}&type=backdrop`;
+            const bgUrl = resolveMediaArt(heroFeaturedMedia.backdrop_path || heroFeaturedMedia.poster_path, heroFeaturedMedia.id, 'backdrop');
             const layerA = document.getElementById('heroBackdropA');
             const layerB = document.getElementById('heroBackdropB');
             const content = document.getElementById('heroContent');
@@ -4017,7 +4595,7 @@ require_once 'db.php';
             return `
                 <div class="media-card" onclick="openShowcaseView(${m.id})">
                     <div class="card-thumb-wrap">
-                        <img src="${m.poster_path || 'thumb.php?id=' + m.id + '&type=poster'}" class="card-poster" loading="lazy" onerror="this.src='icon.png'">
+                        <img src="${resolveMediaArt(m.poster_path, m.id, 'poster')}" class="card-poster" loading="lazy" onerror="this.src='icon.png'">
                         
                         <!-- Badges Top-Left: Type Tag, Episode Count & Watched Indicator -->
                         <div class="card-badges-left">
@@ -4167,8 +4745,8 @@ require_once 'db.php';
             currentShowcaseEpisodes = [];
             
             // Populate Backdrop & Poster
-            const posterUrl = item.poster_path || `thumb.php?id=${item.id}&type=poster`;
-            const backdropUrl = item.backdrop_path || item.poster_path || `thumb.php?id=${item.id}&type=backdrop`;
+            const posterUrl = resolveMediaArt(item.poster_path, item.id, 'poster');
+            const backdropUrl = resolveMediaArt(item.backdrop_path || item.poster_path, item.id, 'backdrop');
             document.getElementById('showcasePosterImg').src = posterUrl;
             document.getElementById('showcaseBackdrop').style.backgroundImage = `url('${backdropUrl}')`;
 
@@ -4307,7 +4885,7 @@ require_once 'db.php';
                     const pct = dur > 0 ? Math.min(100, Math.round((pos / dur) * 100)) : 0;
                     const runtimeStr = ep.runtime ? `${ep.runtime} min` : 'HD';
                     const isWatched = ep.watch_state === 'watched';
-                    const posterSrc = ep.poster_path || `thumb.php?id=${ep.id}&type=poster`;
+                    const posterSrc = resolveMediaArt(ep.poster_path, ep.id, 'poster');
 
                     return `
                         <div class="episode-list-row ${isPlaying ? 'active-playing' : ''}" onclick="launchSpecificEpisodePlayback(${ep.id})">
@@ -4353,7 +4931,7 @@ require_once 'db.php';
                     const pct = dur > 0 ? Math.min(100, Math.round((pos / dur) * 100)) : 0;
                     const runtimeStr = ep.runtime ? `${ep.runtime}m` : 'HD';
                     const isWatched = ep.watch_state === 'watched';
-                    const posterSrc = ep.poster_path || `thumb.php?id=${ep.id}&type=poster`;
+                    const posterSrc = resolveMediaArt(ep.poster_path, ep.id, 'poster');
 
                     return `
                         <div class="episode-card ${isPlaying ? 'active-playing' : ''}" onclick="launchSpecificEpisodePlayback(${ep.id})">
@@ -4785,7 +5363,7 @@ require_once 'db.php';
             document.getElementById('playerTitleDisplay').textContent = mediaItem.title;
 
             // Ambient Blurred Backdrop
-            const bgUrl = mediaItem.backdrop_path || mediaItem.poster_path || `thumb.php?id=${mediaItem.id}&type=backdrop`;
+            const bgUrl = resolveMediaArt(mediaItem.backdrop_path || mediaItem.poster_path, mediaItem.id, 'backdrop');
             const backdropEl = document.getElementById('playerAmbientBackdrop');
             if (backdropEl) {
                 backdropEl.style.backgroundImage = bgUrl ? `url('${bgUrl}')` : 'none';
@@ -5377,7 +5955,7 @@ require_once 'db.php';
             if (playerDeckLayoutMode === 'list') {
                 container.innerHTML = pageEps.map(ep => {
                     const isPlaying = (ep.id == currentPlayingMedia?.id);
-                    const posterSrc = ep.poster_path || `thumb.php?id=${ep.id}&type=poster`;
+                    const posterSrc = resolveMediaArt(ep.poster_path, ep.id, 'poster');
                     return `
                         <div class="episode-list-row ${isPlaying ? 'active-playing' : ''}" onclick="launchSpecificEpisodePlayback(${ep.id})">
                             <div class="ep-row-num">#${ep.episode || '1'}</div>
@@ -5412,7 +5990,7 @@ require_once 'db.php';
             } else {
                 container.innerHTML = pageEps.map(ep => {
                     const isPlaying = (ep.id == currentPlayingMedia?.id);
-                    const posterSrc = ep.poster_path || `thumb.php?id=${ep.id}&type=poster`;
+                    const posterSrc = resolveMediaArt(ep.poster_path, ep.id, 'poster');
                     return `
                         <div class="episode-card ${isPlaying ? 'active-playing' : ''}" onclick="launchSpecificEpisodePlayback(${ep.id})">
                             <div class="ep-thumb-wrap">
@@ -5973,16 +6551,16 @@ require_once 'db.php';
         // ── STAGING QUEUE & "SERIES MEMORY" ──
         function renderQueue(items) {
             const list = document.getElementById('queueList');
-            const notice = document.getElementById('queueEmptyNotice');
+            const wrap = document.getElementById('legacyQueueWrap');
             if (!list) return;
 
             if (!items || items.length === 0) {
                 list.innerHTML = '';
-                if (notice) notice.style.display = 'block';
+                if (wrap) wrap.style.display = 'none';
                 return;
             }
 
-            if (notice) notice.style.display = 'none';
+            if (wrap) wrap.style.display = 'block';
             list.innerHTML = items.map(it => `
                 <div class="queue-item-card">
                     <div class="queue-item-left">

@@ -599,6 +599,17 @@ class HlsManager:
                     pass
             self._gc_disk_cache()
 
+    def shutdown_all(self) -> None:
+        """Wake any SIGSTOP'd FFmpeg children and terminate every active HLS worker cleanly."""
+        with self.lock:
+            all_sessions = list(self.sessions.values())
+        for sess in all_sessions:
+            try:
+                with sess.lock:
+                    sess._stop_proc_locked()
+            except Exception:
+                pass
+
 
 HLS_MANAGER = HlsManager()
 
@@ -973,6 +984,14 @@ def main() -> int:
     global WORKER_KEY
     WORKER_KEY = load_or_create_key()
     server = ReusableThreadingServer((HOST, PORT), HwStreamHandler)
+
+    def _handle_stop(signum, _frame):
+        HLS_MANAGER.shutdown_all()
+        threading.Thread(target=server.shutdown, daemon=True).start()
+
+    signal.signal(signal.SIGTERM, _handle_stop)
+    signal.signal(signal.SIGINT, _handle_stop)
+
     print(
         f"[mflix-hwstream] Listening on http://{HOST}:{PORT} (VAAPI={has_vaapi_gpu()}, HLS=on-demand, driver=iHD)",
         flush=True,
@@ -982,6 +1001,7 @@ def main() -> int:
     except KeyboardInterrupt:
         pass
     finally:
+        HLS_MANAGER.shutdown_all()
         server.server_close()
     return 0
 

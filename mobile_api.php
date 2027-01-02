@@ -17,6 +17,9 @@
  */
 
 require_once __DIR__ . '/db.php';
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
 require_once '/var/www/html/mobile_cloud_guard.php';
 require_once '/var/www/html/gateway_qr_lib.php';
 
@@ -197,7 +200,7 @@ switch ($action) {
         }
 
         $masterPassword = getMasterPassword();
-        if (!hash_equals($masterPassword, $password)) {
+        if ($masterPassword === '' || !hash_equals($masterPassword, $password)) {
             header('Content-Type: application/json');
             http_response_code(401);
             echo json_encode(['ok' => false, 'error' => 'Incorrect master password.']);
@@ -340,13 +343,18 @@ switch ($action) {
             INSERT INTO deleted_files (original_id, title, series_name, season, episode, episode_title, file_path, file_size, poster_path, backdrop_path, type, reason)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
+        $ssdMounted = is_dir('/mnt/ssd_e/mflix');
         foreach ($rawEntries as $row) {
             $fp = $row['file_path'] ?? '';
+            // CRITICAL MOUNT GUARD: Never wipe movies or watch_progress when Second SSD is temporarily unmounted!
+            if (!$ssdMounted && strpos($fp, '/mnt/ssd_e/') === 0) {
+                unset($row['file_path']);
+                $allEntries[] = $row;
+                continue;
+            }
             $reason = null;
             if (empty($fp) || !file_exists($fp) || !is_file($fp)) {
-                $reason = (strpos($fp, '/mnt/ssd_e/') === 0 && !is_dir('/mnt/ssd_e/mflix'))
-                    ? 'Second SSD (/mnt/ssd_e) is not mounted'
-                    : 'Missing physical file on disk';
+                $reason = 'Missing physical file on disk';
             } elseif (!is_readable($fp)) {
                 $reason = 'Permission denied (unreadable by gateway)';
             } elseif ((@filesize($fp) ?: 0) < 10240) {
@@ -536,15 +544,33 @@ switch ($action) {
         $quality = strtolower((string)($_GET['quality'] ?? 'auto'));
         $startSec = isset($_GET['start']) ? max(0.0, (float)$_GET['start']) : 0.0;
 
-        // Auto-remux anime MP4 quirks (1080p L<4.0 or 10-bit) or explicit ?compat=1 / audio_track / quality switch
+        // Auto-remux anime MP4 & MKV quirks (1080p L<4.0, 10-bit HEVC, or non-browser audio) using cached ffprobe
         $needsCompatRemux = $forceCompat || $audioTrack > 0 || ($quality !== 'auto' && $quality !== 'original') || $startSec > 0.0;
         $isBadH264Level = false;
         $isHeAac = false;
         $is10Bit = false;
+        $isUnsupportedMobileAudio = false;
         $videoCodec = 'h264';
-        if ($ext === 'mp4' || $needsCompatRemux) {
-            $probeRaw = @shell_exec("ffprobe -v quiet -print_format json -show_streams " . escapeshellarg($filePath));
-            $probe = $probeRaw ? @json_decode($probeRaw, true) : null;
+        if (in_array($ext, ['mp4', 'mkv', 'avi', 'mov', 'ts'], true) || $needsCompatRemux) {
+            $stFile = @stat($filePath);
+            $sig = $stFile ? ($stFile['size'] . '|' . $stFile['mtime']) : '';
+            $cacheDir = '/tmp/mflix_probe_cache';
+            if (!is_dir($cacheDir)) @mkdir($cacheDir, 0777, true);
+            $cacheFile = $cacheDir . '/' . md5($filePath) . '.json';
+            $probe = null;
+            if ($sig !== '' && is_file($cacheFile)) {
+                $cached = @json_decode((string)@file_get_contents($cacheFile), true);
+                if (is_array($cached) && ($cached['sig'] ?? '') === $sig && !empty($cached['probe'])) {
+                    $probe = $cached['probe'];
+                }
+            }
+            if ($probe === null) {
+                $probeRaw = @shell_exec("ffprobe -v quiet -print_format json -show_format -show_streams " . escapeshellarg($filePath));
+                $probe = $probeRaw ? @json_decode($probeRaw, true) : null;
+                if (is_array($probe) && $sig !== '') {
+                    @file_put_contents($cacheFile, json_encode(['sig' => $sig, 'probe' => $probe]), LOCK_EX);
+                }
+            }
             if ($probe && !empty($probe['streams'])) {
                 foreach ($probe['streams'] as $st) {
                     if (($st['codec_type'] ?? '') === 'video' && ($st['disposition']['attached_pic'] ?? 0) == 0) {
@@ -568,9 +594,10 @@ switch ($action) {
                     $aCodec = strtolower((string)($a0['codec_name'] ?? 'aac'));
                     $aProf = strtolower((string)($a0['profile'] ?? ''));
                     if ($aCodec === 'aac' && strpos($aProf, 'he-aac') !== false) $isHeAac = true;
+                    if (!in_array($aCodec, ['aac', 'mp3', 'opus', 'vorbis', 'flac'], true)) $isUnsupportedMobileAudio = true;
                 }
             }
-            if ($isBadH264Level || $is10Bit) {
+            if ($isBadH264Level || $is10Bit || $isUnsupportedMobileAudio) {
                 $needsCompatRemux = true;
             }
         }
@@ -703,6 +730,7 @@ switch ($action) {
         }
 
         fseek($fp, (int)$start);
+        set_time_limit(0);
         while (ob_get_level() > 0) {
             ob_end_clean();
         }
@@ -746,17 +774,40 @@ switch ($action) {
         $ext = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
         $mime = ($ext === 'webm') ? 'video/webm' : (($ext === 'mkv') ? 'video/x-matroska' : 'video/mp4');
 
+        $dlStart = 0;
+        $dlEnd = $fileSize - 1;
         header("Content-Type: $mime");
         header("Content-Disposition: attachment; filename=\"" . rawurlencode($fileName) . "\"");
-        header("Content-Length: $fileSize");
         header("Accept-Ranges: bytes");
         header("Cache-Control: private, max-age=86400");
 
+        if (isset($_SERVER['HTTP_RANGE']) && preg_match('/bytes=(\d+)-(\d*)/', $_SERVER['HTTP_RANGE'], $rm)) {
+            $dlStart = (int)$rm[1];
+            if ($rm[2] !== '') {
+                $dlEnd = min($fileSize - 1, (int)$rm[2]);
+            }
+            if ($dlStart > $dlEnd || $dlStart >= $fileSize) {
+                http_response_code(416);
+                header("Content-Range: bytes */$fileSize");
+                exit;
+            }
+            http_response_code(206);
+            header("Content-Range: bytes $dlStart-$dlEnd/$fileSize");
+        }
+        $dlLength = $dlEnd - $dlStart + 1;
+        header("Content-Length: $dlLength");
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'HEAD') {
+            exit;
+        }
+
         $fp = fopen($filePath, 'rb');
+        fseek($fp, $dlStart);
+        set_time_limit(0);
         while (ob_get_level() > 0) ob_end_clean();
         $buffer = 256 * 1024; // 256KB download chunks
-        while (!feof($fp) && !connection_aborted()) {
-            echo fread($fp, $buffer);
+        while (!feof($fp) && ($pos = ftell($fp)) <= $dlEnd && !connection_aborted()) {
+            $toRead = min($buffer, $dlEnd - $pos + 1);
+            echo fread($fp, $toRead);
             flush();
         }
         fclose($fp);
