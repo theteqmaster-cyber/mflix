@@ -1,6 +1,67 @@
 <?php
 require_once('/var/www/html/ci_guard.php');
 require_once 'db.php';
+
+// ── Gather Randomized Real Library Posters for the Living Mosaic Intro (0ms extra network wait) ──
+$splashPosters = [];
+$splashSeriesCount = 0;
+$splashMoviesCount = 0;
+$splashTotalEps = 0;
+try {
+    $sdb = getDb();
+    $rows = $sdb->query("
+        SELECT id, title, series_name, type, poster_path
+        FROM movies
+        WHERE is_available = 1
+        ORDER BY id DESC
+    ")->fetchAll();
+    $seenGroups = [];
+    $localFirst = [];
+    $fallbackList = [];
+    foreach ($rows as $r) {
+        $isSer = !empty($r['series_name']) || in_array(strtolower((string)$r['type']), ['series', 'anime'], true);
+        $gKey = $isSer ? ('s:' . strtolower(trim((string)($r['series_name'] ?: $r['title'])))) : ('m:' . $r['id']);
+        if (isset($seenGroups[$gKey])) {
+            if ($isSer) $splashTotalEps++;
+            continue;
+        }
+        $seenGroups[$gKey] = true;
+        if ($isSer) {
+            $splashSeriesCount++;
+            $splashTotalEps++;
+        } else {
+            $splashMoviesCount++;
+        }
+        $pp = trim((string)($r['poster_path'] ?? ''));
+        $isLocalRel = ($pp !== '' && $pp[0] !== '/' && !preg_match('#^https?://#i', $pp) && strpos($pp, 'thumb.php') === false && is_file(__DIR__ . '/' . ltrim($pp, '/')));
+        $url = $isLocalRel ? $pp : ('thumb.php?id=' . (int)$r['id'] . '&type=poster');
+        if ($isLocalRel) {
+            $localFirst[] = $url;
+        } else {
+            $fallbackList[] = $url;
+        }
+    }
+    shuffle($localFirst);
+    shuffle($fallbackList);
+    // Prioritize crisp real covers first, then blend in keyframe posters so mosaic is always rich & randomized
+    $splashPosters = array_slice(array_merge($localFirst, $fallbackList), 0, 24);
+    shuffle($splashPosters);
+} catch (Throwable $e) {
+    $splashPosters = [];
+}
+$splashRows = [[], [], []];
+if (!empty($splashPosters)) {
+    $n = count($splashPosters);
+    for ($rowIdx = 0; $rowIdx < 3; $rowIdx++) {
+        $rowPool = $splashPosters;
+        shuffle($rowPool);
+        // Ensure at least 10 posters per row so marquee fills ultrawide screens seamlessly
+        while (count($rowPool) < 10) {
+            $rowPool = array_merge($rowPool, $splashPosters);
+        }
+        $splashRows[$rowIdx] = array_slice($rowPool, 0, 12);
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -73,107 +134,123 @@ require_once 'db.php';
             background-attachment: fixed;
         }
 
-        /* ── Fluid Organic Splash Screen (Inspired by N pay) ── */
+        /* ── Canvas-0% Living Poster Mosaic Curtain Intro (Randomized Real Library) ── */
         #mflix-splash {
             position: fixed;
             inset: 0;
             z-index: 99999;
-            background: #070a12;
+            background: #06080f;
             overflow: hidden;
             display: flex;
             align-items: center;
             justify-content: center;
             opacity: 1;
             visibility: visible;
-            transition: opacity 0.65s cubic-bezier(0.4, 0, 0.2, 1), transform 0.65s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.65s;
+            transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.12s, visibility 0.65s;
         }
         #mflix-splash.dismissed {
             opacity: 0;
-            transform: scale(1.04);
             visibility: hidden;
             pointer-events: none;
         }
 
-        /* Fluid Blobs */
-        .splash-blob {
+        /* Tilted 3-row kinetic poster mosaic made from your actual library */
+        .splash-mosaic-stage {
             position: absolute;
-            border-radius: 50%;
-            filter: blur(55px);
-            opacity: 0.65;
+            inset: -14% -12%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 14px;
+            transform: rotate(-7deg) scale(1.08);
+            opacity: 0.52;
+            filter: saturate(1.18) contrast(1.04);
+            transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.55s ease;
+            will-change: transform, opacity;
             pointer-events: none;
+        }
+        #mflix-splash.dismissed .splash-mosaic-stage {
+            transform: rotate(-4deg) scale(1.22);
+            opacity: 0;
+        }
+        .splash-mosaic-row {
+            display: flex;
+            gap: 14px;
+            width: max-content;
             will-change: transform;
         }
-        .splash-blob-1 {
-            width: 380px;
-            height: 380px;
-            background: radial-gradient(circle, #e11d48 0%, rgba(225, 29, 72, 0.2) 70%, transparent 100%);
-            top: 10%;
-            right: 15%;
-            animation: blobFloat1 7s ease-in-out infinite alternate;
+        .splash-mosaic-row.row-0 { animation: mosaicLeft 36s linear infinite; }
+        .splash-mosaic-row.row-1 { animation: mosaicRight 42s linear infinite; }
+        .splash-mosaic-row.row-2 { animation: mosaicLeft 38s linear infinite; }
+        @keyframes mosaicLeft {
+            0% { transform: translate3d(0, 0, 0); }
+            100% { transform: translate3d(-50%, 0, 0); }
         }
-        .splash-blob-2 {
-            width: 440px;
-            height: 440px;
-            background: radial-gradient(circle, #be123c 0%, rgba(190, 18, 60, 0.15) 70%, transparent 100%);
-            bottom: 5%;
-            left: 10%;
-            animation: blobFloat2 9s ease-in-out infinite alternate;
+        @keyframes mosaicRight {
+            0% { transform: translate3d(-50%, 0, 0); }
+            100% { transform: translate3d(0, 0, 0); }
         }
-        .splash-blob-3 {
-            width: 320px;
-            height: 320px;
-            background: radial-gradient(circle, #4f46e5 0%, rgba(79, 70, 229, 0.2) 70%, transparent 100%);
-            top: 25%;
-            left: 20%;
-            animation: blobFloat3 8s ease-in-out infinite alternate;
+        .splash-mosaic-tile {
+            width: 142px;
+            height: 212px;
+            border-radius: 12px;
+            overflow: hidden;
+            flex-shrink: 0;
+            background: #111827;
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+            border: 1px solid rgba(255, 255, 255, 0.08);
         }
-
-        @keyframes blobFloat1 {
-            0% { transform: translate(0, 0) scale(1) rotate(0deg); }
-            50% { transform: translate(-40px, 35px) scale(1.12) rotate(45deg); }
-            100% { transform: translate(30px, -25px) scale(0.92) rotate(90deg); }
-        }
-        @keyframes blobFloat2 {
-            0% { transform: translate(0, 0) scale(1) rotate(0deg); }
-            50% { transform: translate(50px, -40px) scale(1.15) rotate(-60deg); }
-            100% { transform: translate(-30px, 30px) scale(0.88) rotate(-120deg); }
-        }
-        @keyframes blobFloat3 {
-            0% { transform: translate(0, 0) scale(0.95); }
-            100% { transform: translate(35px, 45px) scale(1.1); }
+        .splash-mosaic-tile img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
         }
 
-        /* Orbital Wireframes */
-        .splash-orbit-container {
+        /* Cinema Frosted Curtain Panels (part left & right smoothly on exit!) */
+        .splash-curtain {
             position: absolute;
-            width: 520px;
-            height: 520px;
+            top: 0;
+            bottom: 0;
+            width: 50.5%;
+            z-index: 4;
+            backdrop-filter: blur(10px) saturate(135%);
+            -webkit-backdrop-filter: blur(10px) saturate(135%);
             pointer-events: none;
+            transition: transform 0.68s cubic-bezier(0.76, 0, 0.24, 1);
+            will-change: transform;
         }
-        .splash-orbit-ring {
+        .splash-curtain-left {
+            left: 0;
+            background: linear-gradient(90deg, rgba(6, 8, 15, 0.90) 0%, rgba(12, 10, 22, 0.72) 100%);
+            border-right: 1px solid rgba(255, 255, 255, 0.04);
+        }
+        .splash-curtain-right {
+            right: 0;
+            background: linear-gradient(270deg, rgba(6, 8, 15, 0.90) 0%, rgba(18, 9, 18, 0.72) 100%);
+            border-left: 1px solid rgba(255, 255, 255, 0.04);
+        }
+        #mflix-splash.dismissed .splash-curtain-left {
+            transform: translate3d(-102%, 0, 0);
+        }
+        #mflix-splash.dismissed .splash-curtain-right {
+            transform: translate3d(102%, 0, 0);
+        }
+
+        /* Soft Center Vignette & Crimson Cinema Sheen */
+        .splash-vignette {
             position: absolute;
             inset: 0;
-            border-radius: 50%;
-            border: 1.5px solid rgba(225, 29, 72, 0.35);
-            animation: orbitSpin 18s linear infinite;
+            z-index: 5;
+            background: radial-gradient(circle at 50% 50%, rgba(225, 29, 72, 0.14) 0%, rgba(6, 8, 15, 0.45) 48%, rgba(6, 8, 15, 0.86) 100%);
+            pointer-events: none;
+            transition: opacity 0.45s ease;
         }
-        .splash-orbit-ring-2 {
-            position: absolute;
-            inset: 50px;
-            border-radius: 50%;
-            border: 1px dashed rgba(99, 102, 241, 0.3);
-            animation: orbitSpinRev 24s linear infinite;
-        }
-        @keyframes orbitSpin {
-            from { transform: rotate(0deg) skewX(10deg); }
-            to { transform: rotate(360deg) skewX(10deg); }
-        }
-        @keyframes orbitSpinRev {
-            from { transform: rotate(360deg) skewY(-8deg); }
-            to { transform: rotate(0deg) skewY(-8deg); }
+        #mflix-splash.dismissed .splash-vignette {
+            opacity: 0;
         }
 
-        /* Center Brand Identity */
+        /* Center Editorial Brand Lockup */
         .splash-center {
             position: relative;
             z-index: 10;
@@ -181,63 +258,88 @@ require_once 'db.php';
             flex-direction: column;
             align-items: center;
             text-align: center;
+            padding: 26px 40px;
+            border-radius: 22px;
+            background: rgba(8, 11, 20, 0.56);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+            backdrop-filter: blur(22px) saturate(160%);
+            -webkit-backdrop-filter: blur(22px) saturate(160%);
+            animation: splashLockupIn 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+            transition: transform 0.42s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.32s ease;
         }
-        .splash-emblem {
-            width: 96px;
-            height: 96px;
-            border-radius: 50%;
-            background: rgba(255, 255, 255, 0.05);
-            border: 1.5px solid rgba(255, 255, 255, 0.15);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
+        #mflix-splash.dismissed .splash-center {
+            transform: scale(1.06) translateY(-8px);
+            opacity: 0;
+        }
+        @keyframes splashLockupIn {
+            0% { opacity: 0; transform: translateY(14px) scale(0.95); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .splash-brand-row {
             display: flex;
             align-items: center;
-            justify-content: center;
-            box-shadow: 0 0 50px rgba(225, 29, 72, 0.4), inset 0 0 20px rgba(255, 255, 255, 0.1);
-            animation: emblemPulse 2.4s ease-in-out infinite alternate;
-            margin-bottom: 1.25rem;
+            gap: 14px;
+            margin-bottom: 10px;
         }
-        @keyframes emblemPulse {
-            0% { transform: scale(0.96); box-shadow: 0 0 40px rgba(225, 29, 72, 0.3); }
-            100% { transform: scale(1.04); box-shadow: 0 0 65px rgba(225, 29, 72, 0.55); }
+        .splash-logo-mark {
+            width: 46px;
+            height: 46px;
+            object-fit: contain;
+            filter: drop-shadow(0 6px 18px rgba(225, 29, 72, 0.65));
         }
         .splash-brand-text {
             color: #ffffff;
-            font-size: 1.75rem;
-            font-weight: 800;
-            letter-spacing: 0.35em;
-            text-indent: 0.35em;
-            margin-bottom: 0.4rem;
-            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+            font-size: 2.35rem;
+            font-weight: 900;
+            letter-spacing: 0.28em;
+            text-indent: 0.28em;
+            line-height: 1;
+            text-shadow: 0 4px 20px rgba(0, 0, 0, 0.55);
         }
-        .splash-sub-text {
-            color: #94a3b8;
-            font-size: 0.78rem;
-            letter-spacing: 0.18em;
+        .splash-telemetry {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 5px 14px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.10);
+            color: #cbd5e1;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.11em;
             text-transform: uppercase;
-            font-weight: 600;
+        }
+        .splash-live-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #e11d48;
+            box-shadow: 0 0 10px #e11d48;
         }
         .splash-loader-bar {
-            width: 140px;
-            height: 3px;
-            background: rgba(255, 255, 255, 0.1);
+            width: 190px;
+            height: 2.5px;
+            background: rgba(255, 255, 255, 0.12);
             border-radius: 999px;
-            margin-top: 1.5rem;
+            margin-top: 16px;
             overflow: hidden;
             position: relative;
         }
         .splash-loader-fill {
             position: absolute;
-            height: 100%;
-            width: 40%;
-            background: linear-gradient(90deg, #e11d48, #fb7185);
+            inset: 0 auto 0 0;
+            width: 100%;
+            background: linear-gradient(90deg, #e11d48, #fb7185, #ffffff);
             border-radius: 999px;
-            animation: loaderSweep 1.5s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+            transform-origin: left center;
+            animation: splashFillSweep 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
         }
-        @keyframes loaderSweep {
-            0% { left: -40%; width: 30%; }
-            50% { width: 60%; }
-            100% { left: 100%; width: 30%; }
+        @keyframes splashFillSweep {
+            0% { transform: scaleX(0.05); }
+            70% { transform: scaleX(0.84); }
+            100% { transform: scaleX(1); }
         }
 
         /* ── Top Icon-Only Navigation (Pinterest Style) ── */
@@ -673,29 +775,29 @@ require_once 'db.php';
         }
         .card-watch-toggle-btn {
             position: absolute;
-            bottom: 8px;
-            left: 8px;
-            width: 28px;
-            height: 28px;
+            top: 32px;
+            right: 7px;
+            width: 24px;
+            height: 24px;
             border-radius: 50%;
-            background: rgba(15, 23, 42, 0.8);
-            backdrop-filter: blur(6px);
-            border: 1px solid rgba(255, 255, 255, 0.25);
-            color: #cbd5e1;
+            background: rgba(10, 14, 24, 0.78);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            color: #e2e8f0;
             display: flex;
             align-items: center;
             justify-content: center;
             cursor: pointer;
             opacity: 0;
-            transition: opacity 0.2s ease, transform 0.2s ease, background 0.2s ease;
-            z-index: 5;
+            transition: opacity 0.18s ease, transform 0.18s ease, background 0.18s ease;
+            z-index: 6;
         }
         .media-card:hover .card-watch-toggle-btn {
             opacity: 1;
         }
         .card-watch-toggle-btn.is-watched {
-            opacity: 1;
-            background: rgba(16, 185, 129, 0.9);
+            opacity: 0.95;
+            background: rgba(16, 185, 129, 0.92);
             border-color: rgba(16, 185, 129, 1);
             color: #ffffff;
         }
@@ -924,96 +1026,149 @@ require_once 'db.php';
             letter-spacing: 0.03em;
         }
 
-        /* ── Cards Grid ── */
+        /* ── Borderless Pure-Art Compact Cinema Grid (8–9 Posters / Row) ── */
         .grid-container {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
-            gap: 1.5rem;
+            grid-template-columns: repeat(auto-fill, minmax(138px, 1fr));
+            gap: 0.95rem;
         }
 
         .media-card {
-            background: var(--glass-card);
-            border: 1px solid var(--glass-border);
-            border-radius: var(--radius-md);
+            background: #0b0f19;
+            border: 1px solid rgba(15, 23, 42, 0.10);
+            border-radius: 12px;
             overflow: hidden;
-            box-shadow: var(--glass-shadow);
-            transition: var(--transition-spring);
+            box-shadow: 0 6px 18px -4px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.08);
+            transition: transform 0.26s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.26s ease, border-color 0.22s ease;
             cursor: pointer;
-            display: flex;
-            flex-direction: column;
+            display: block;
             position: relative;
         }
         .media-card:hover {
-            transform: translateY(-4px);
-            background: var(--glass-card-hover);
-            border-color: rgba(225, 29, 72, 0.35);
-            box-shadow: var(--glass-shadow-lg), 0 0 20px rgba(225, 29, 72, 0.08);
+            transform: translateY(-4px) scale(1.028);
+            border-color: rgba(225, 29, 72, 0.65);
+            box-shadow: 0 18px 34px -8px rgba(15, 23, 42, 0.34), 0 0 0 1.5px rgba(225, 29, 72, 0.55);
+            z-index: 3;
         }
         .card-thumb-wrap {
             position: relative;
             width: 100%;
             aspect-ratio: 2/3;
-            background: #e2e8f0;
+            background: #0f172a;
             overflow: hidden;
         }
         .card-poster {
             width: 100%;
             height: 100%;
             object-fit: cover;
-            transition: transform 0.4s ease;
+            display: block;
+            transition: transform 0.42s cubic-bezier(0.16, 1, 0.3, 1);
         }
         .media-card:hover .card-poster {
-            transform: scale(1.05);
+            transform: scale(1.06);
         }
+        /* Unified non-overlapping top-left glass badge */
         .card-badge-top {
-            position: absolute;
-            top: 8px;
-            left: 8px;
-            font-size: 0.65rem;
+            position: static;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 0.58rem;
             font-weight: 800;
-            padding: 2px 7px;
+            padding: 2.5px 7px;
             border-radius: var(--radius-full);
-            background: rgba(15, 23, 42, 0.75);
-            color: #fff;
+            background: rgba(9, 12, 22, 0.76);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: #f8fafc;
             backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
             text-transform: uppercase;
             letter-spacing: 0.04em;
+            line-height: 1.2;
+        }
+        .card-badge-ep-inline {
+            color: #fb7185;
+            font-weight: 900;
         }
         .card-rating-top {
             position: absolute;
-            top: 8px;
-            right: 8px;
-            font-size: 0.68rem;
+            top: 7px;
+            right: 7px;
+            font-size: 0.62rem;
             font-weight: 800;
-            padding: 2px 7px;
+            padding: 2px 6px;
             border-radius: var(--radius-full);
-            background: rgba(245, 158, 11, 0.9);
-            color: #fff;
-            display: flex;
+            background: rgba(9, 12, 22, 0.74);
+            border: 1px solid rgba(245, 158, 11, 0.42);
+            color: #fbbf24;
+            backdrop-filter: blur(8px);
+            display: inline-flex;
             align-items: center;
-            gap: 3px;
+            gap: 2.5px;
+            z-index: 5;
         }
-        .card-details {
-            padding: 0.85rem;
+        /* Hover return-to-queue chip tucked cleanly under watch button */
+        .media-card .card-return-btn {
+            bottom: auto;
+            top: 60px;
+            right: 7px;
+            width: 24px;
+            height: 24px;
+            z-index: 6;
+        }
+        /* Soft edge-to-edge bottom cinema scrim holding crisp white title directly inside the poster */
+        .card-overlay-scrim {
+            position: absolute;
+            inset: auto 0 0 0;
+            padding: 34px 9px 9px 9px;
+            background: linear-gradient(to top, rgba(5, 7, 13, 0.95) 0%, rgba(5, 7, 13, 0.74) 48%, rgba(5, 7, 13, 0.16) 80%, transparent 100%);
+            z-index: 3;
+            pointer-events: none;
             display: flex;
             flex-direction: column;
-            flex: 1;
+            gap: 2px;
         }
         .card-title {
-            font-size: 0.92rem;
+            font-size: 0.8rem;
             font-weight: 700;
-            color: var(--text-heading);
-            margin-bottom: 0.25rem;
+            color: #ffffff;
+            line-height: 1.22;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
         }
         .card-meta {
-            font-size: 0.75rem;
-            color: var(--text-muted);
+            font-size: 0.67rem;
+            color: rgba(226, 232, 240, 0.80);
+            font-weight: 600;
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 4px;
+        }
+        .card-play-hover {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.82);
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: rgba(225, 29, 72, 0.90);
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 8px 24px rgba(225, 29, 72, 0.55);
+            opacity: 0;
+            transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+            z-index: 4;
+            pointer-events: none;
+        }
+        .media-card:hover .card-play-hover {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1);
         }
 
         /* ── SHOWCASE / DETAIL HUB VIEW ("FROM" Style) ── */
@@ -2544,8 +2699,8 @@ require_once 'db.php';
                 font-size: 0.75rem;
             }
             .grid-container {
-                grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-                gap: 0.75rem;
+                grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+                gap: 0.65rem;
             }
             .card-details {
                 padding: 0.6rem 0.65rem;
@@ -2897,23 +3052,37 @@ require_once 'db.php';
 </head>
 <body>
 
-    <!-- ── FLUID ORGANIC SPLASH SCREEN (Inspired by N pay) ── -->
+    <!-- ── CANVAS-0% LIVING POSTER MOSAIC CURTAIN INTRO (Randomized Live Library) ── -->
     <div id="mflix-splash">
-        <div class="splash-blob splash-blob-1"></div>
-        <div class="splash-blob splash-blob-2"></div>
-        <div class="splash-blob splash-blob-3"></div>
-
-        <div class="splash-orbit-container">
-            <div class="splash-orbit-ring"></div>
-            <div class="splash-orbit-ring-2"></div>
+        <div class="splash-mosaic-stage" aria-hidden="true">
+            <?php foreach ($splashRows as $rIdx => $rowImgs): ?>
+                <div class="splash-mosaic-row row-<?= $rIdx ?>">
+                    <?php
+                    // Duplicate row once for seamless 60fps infinite drift
+                    $loopImgs = array_merge($rowImgs, $rowImgs);
+                    foreach ($loopImgs as $imgSrc):
+                    ?>
+                        <div class="splash-mosaic-tile">
+                            <img src="<?= htmlspecialchars($imgSrc, ENT_QUOTES, 'UTF-8') ?>" alt="" loading="eager" decoding="async" onerror="this.style.opacity='0'">
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            <?php endforeach; ?>
         </div>
 
+        <div class="splash-curtain splash-curtain-left"></div>
+        <div class="splash-curtain splash-curtain-right"></div>
+        <div class="splash-vignette"></div>
+
         <div class="splash-center">
-            <div class="splash-emblem" style="background: rgba(255, 255, 255, 0.04); border: 1.5px solid rgba(255, 255, 255, 0.12); padding: 10px;">
-                <img src="logo.png" alt="MFlix" style="width: 70px; height: 70px; object-fit: contain; filter: drop-shadow(0 0 20px rgba(225, 29, 72, 0.7));">
+            <div class="splash-brand-row">
+                <img src="logo.png" alt="MFlix" class="splash-logo-mark">
+                <h1 class="splash-brand-text">MFLIX</h1>
             </div>
-            <h1 class="splash-brand-text">MFLIX</h1>
-            <p class="splash-sub-text">Offline Cinema & Media Vault</p>
+            <div class="splash-telemetry">
+                <span class="splash-live-dot"></span>
+                <span><?= (int)$splashSeriesCount ?> Shows • <?= (int)$splashMoviesCount ?> Movies • Local VAAPI</span>
+            </div>
             <div class="splash-loader-bar">
                 <div class="splash-loader-fill"></div>
             </div>
@@ -3766,7 +3935,7 @@ require_once 'db.php';
 
         // ── Lifecyle Initialization ──
         window.addEventListener('DOMContentLoaded', async () => {
-            const minSplashPromise = new Promise(res => setTimeout(res, 2200));
+            const minSplashPromise = new Promise(res => setTimeout(res, 1150));
             const dataPromise = Promise.all([
                 loadCatalog(),
                 loadQueue(),
@@ -3788,11 +3957,11 @@ require_once 'db.php';
                 loadDeletedFiles();
             }, 15000);
 
-            // Silky Splash Screen Dissolve
+            // Part Living Poster Curtain Smoothly
             const splash = document.getElementById('mflix-splash');
             if (splash) {
                 splash.classList.add('dismissed');
-                setTimeout(() => splash.remove(), 700);
+                setTimeout(() => splash.remove(), 750);
             }
 
             setupPlayerListeners();
@@ -4583,7 +4752,7 @@ require_once 'db.php';
             }
         }
 
-        // ── Catalog Rendering ──
+        // ── Borderless Pure-Art Poster Card Rendering ──
         function renderMediaCardHtml(m) {
             const isWatched = (m.watch_state === 'watched');
             const isSeries = isSeriesLikeItem(m);
@@ -4591,19 +4760,28 @@ require_once 'db.php';
             const hasProgress = isWatched || (progressPct > 0);
             const epCount = parseInt(m.episode_count || 1, 10);
             const titleText = m.display_title || m.series_name || m.title;
+            const typeLabel = (m.type || 'Movie').toUpperCase();
+            const subLeft = isSeries
+                ? `${epCount} ${epCount === 1 ? 'Ep' : 'Eps'}${m.year ? ' • ' + m.year : ''}`
+                : (m.year || 'HD');
+            const subRight = isWatched
+                ? '<span style="color:#34d399;font-weight:800">✓ Watched</span>'
+                : (m.runtime ? `<span>${m.runtime}m</span>` : '');
 
             return `
-                <div class="media-card" onclick="openShowcaseView(${m.id})">
+                <div class="media-card" onclick="openShowcaseView(${m.id})" title="${escapeHtml(titleText)}">
                     <div class="card-thumb-wrap">
                         <img src="${resolveMediaArt(m.poster_path, m.id, 'poster')}" class="card-poster" loading="lazy" onerror="this.src='icon.png'">
-                        
-                        <!-- Badges Top-Left: Type Tag, Episode Count & Watched Indicator -->
+
+                        <!-- Unified Top-Left Pill (Zero Overlap!) -->
                         <div class="card-badges-left">
-                            <span class="card-badge-top">${m.type || 'Movie'}</span>
-                            ${isSeries ? `<span class="card-ep-count-badge">${epCount} ${epCount === 1 ? 'EP' : 'EPS'}</span>` : ''}
+                            <span class="card-badge-top">
+                                <span>${typeLabel}</span>
+                                ${isSeries ? `<span class="card-badge-ep-inline">• ${epCount} EP</span>` : ''}
+                            </span>
                             ${isWatched ? `
                                 <span class="card-badge-watched">
-                                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                                    <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
                                     <span>Watched</span>
                                 </span>
                             ` : (isSeries && m.watched_count > 0 ? `
@@ -4611,22 +4789,36 @@ require_once 'db.php';
                             ` : '')}
                         </div>
 
-                        <!-- Rating Top-Right -->
-                        ${m.rating ? `<span class="card-rating-top"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>${m.rating}</span>` : ''}
+                        <!-- Compact Rating Top-Right -->
+                        ${m.rating ? `<span class="card-rating-top"><svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>${m.rating}</span>` : ''}
 
-                        <!-- Quick 1-Click Toggle Watched (Bottom Left) -->
-                        <button type="button" class="card-watch-toggle-btn ${isWatched ? 'is-watched' : ''}" 
-                                onclick="event.stopPropagation(); quickToggleWatched(${m.id}, '${isWatched ? 'unwatched' : 'watched'}', ${m.is_series_group ? 1 : 0}, '${escapeHtml(titleText)}')" 
+                        <!-- Subtle Center Play Icon on Hover -->
+                        <div class="card-play-hover">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="margin-left:2px"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                        </div>
+
+                        <!-- Hover Quick Toggle Watched (Top-Right Below Rating) -->
+                        <button type="button" class="card-watch-toggle-btn ${isWatched ? 'is-watched' : ''}"
+                                onclick="event.stopPropagation(); quickToggleWatched(${m.id}, '${isWatched ? 'unwatched' : 'watched'}', ${m.is_series_group ? 1 : 0}, '${escapeHtml(titleText)}')"
                                 title="${isWatched ? 'Mark as Unwatched' : 'Mark as Watched'}">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="20 6 9 17 4 12"></polyline></svg>
                         </button>
 
-                        <!-- Return to Queue Button (Bottom Right) -->
-                        <button type="button" class="card-return-btn" 
-                                onclick="event.stopPropagation(); promptReturnToQueue(${m.id}, '${escapeHtml(titleText)}', '${m.type}', ${epCount})" 
+                        <!-- Hover Return to Queue Button -->
+                        <button type="button" class="card-return-btn"
+                                onclick="event.stopPropagation(); promptReturnToQueue(${m.id}, '${escapeHtml(titleText)}', '${m.type}', ${epCount})"
                                 title="Send back to Review Queue">
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 14 4 9 9 4"></polyline><path d="M20 20v-7a4 4 0 0 0-4-4H4"></path></svg>
+                            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 14 4 9 9 4"></polyline><path d="M20 20v-7a4 4 0 0 0-4-4H4"></path></svg>
                         </button>
+
+                        <!-- Borderless Bottom Scrim Title & Subline Inside Poster -->
+                        <div class="card-overlay-scrim">
+                            <div class="card-title">${escapeHtml(titleText)}</div>
+                            <div class="card-meta">
+                                <span>${subLeft}</span>
+                                ${subRight}
+                            </div>
+                        </div>
 
                         <!-- Progress Fill Bar -->
                         ${hasProgress ? `
@@ -4634,13 +4826,6 @@ require_once 'db.php';
                                 <div class="card-progress-fill ${isWatched ? 'complete' : ''}" style="width: ${progressPct}%"></div>
                             </div>
                         ` : ''}
-                    </div>
-                    <div class="card-details">
-                        <div class="card-title" title="${escapeHtml(titleText)}">${escapeHtml(titleText)}</div>
-                        <div class="card-meta">
-                            <span>${isSeries ? `${epCount} ${epCount === 1 ? 'Episode' : 'Episodes'}${m.year ? ' • ' + m.year : ''}` : (m.year || 'HD')}</span>
-                            ${isWatched ? '<span style="color: #10b981; font-weight: 700;">✓ Watched</span>' : (m.runtime ? `<span>${m.runtime}m</span>` : (m.file_size && !isSeries ? `<span>${formatBytes(m.file_size)}</span>` : ''))}
-                        </div>
                     </div>
                 </div>
             `;
