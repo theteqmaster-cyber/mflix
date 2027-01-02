@@ -49,14 +49,13 @@ try {
 } catch (Throwable $e) {
     $splashPosters = [];
 }
-$splashRows = [[], [], []];
+$splashRows = [[], [], [], []];
 if (!empty($splashPosters)) {
-    $n = count($splashPosters);
-    for ($rowIdx = 0; $rowIdx < 3; $rowIdx++) {
+    for ($rowIdx = 0; $rowIdx < 4; $rowIdx++) {
         $rowPool = $splashPosters;
         shuffle($rowPool);
-        // Ensure at least 10 posters per row so marquee fills ultrawide screens seamlessly
-        while (count($rowPool) < 10) {
+        // Ensure at least 11 posters per row so marquee fills ultrawide screens seamlessly
+        while (count($rowPool) < 11) {
             $rowPool = array_merge($rowPool, $splashPosters);
         }
         $splashRows[$rowIdx] = array_slice($rowPool, 0, 12);
@@ -154,34 +153,35 @@ if (!empty($splashPosters)) {
             pointer-events: none;
         }
 
-        /* Tilted 3-row kinetic poster mosaic made from your actual library */
+        /* Tilted 4-row kinetic poster mosaic made from your actual library — crisp & vivid */
         .splash-mosaic-stage {
             position: absolute;
-            inset: -14% -12%;
+            inset: -18% -14%;
             display: flex;
             flex-direction: column;
             justify-content: center;
-            gap: 14px;
-            transform: rotate(-7deg) scale(1.08);
-            opacity: 0.52;
-            filter: saturate(1.18) contrast(1.04);
-            transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.55s ease;
+            gap: 13px;
+            transform: rotate(-7deg) scale(1.06);
+            opacity: 0.94;
+            filter: saturate(1.16) contrast(1.06);
+            transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.52s ease;
             will-change: transform, opacity;
             pointer-events: none;
         }
         #mflix-splash.dismissed .splash-mosaic-stage {
-            transform: rotate(-4deg) scale(1.22);
+            transform: rotate(-3deg) scale(1.18);
             opacity: 0;
         }
         .splash-mosaic-row {
             display: flex;
-            gap: 14px;
+            gap: 13px;
             width: max-content;
             will-change: transform;
         }
-        .splash-mosaic-row.row-0 { animation: mosaicLeft 36s linear infinite; }
-        .splash-mosaic-row.row-1 { animation: mosaicRight 42s linear infinite; }
-        .splash-mosaic-row.row-2 { animation: mosaicLeft 38s linear infinite; }
+        .splash-mosaic-row.row-0 { animation: mosaicLeft 22s linear infinite; }
+        .splash-mosaic-row.row-1 { animation: mosaicRight 26s linear infinite; }
+        .splash-mosaic-row.row-2 { animation: mosaicLeft 24s linear infinite; }
+        .splash-mosaic-row.row-3 { animation: mosaicRight 28s linear infinite; }
         @keyframes mosaicLeft {
             0% { transform: translate3d(0, 0, 0); }
             100% { transform: translate3d(-50%, 0, 0); }
@@ -191,14 +191,14 @@ if (!empty($splashPosters)) {
             100% { transform: translate3d(0, 0, 0); }
         }
         .splash-mosaic-tile {
-            width: 142px;
-            height: 212px;
+            width: 146px;
+            height: 218px;
             border-radius: 12px;
             overflow: hidden;
             flex-shrink: 0;
             background: #111827;
-            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
-            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.48);
+            border: 1px solid rgba(255, 255, 255, 0.10);
         }
         .splash-mosaic-tile img {
             width: 100%;
@@ -207,28 +207,26 @@ if (!empty($splashPosters)) {
             display: block;
         }
 
-        /* Cinema Frosted Curtain Panels (part left & right smoothly on exit!) */
+        /* Ultra-transparent crystal curtains (minimal blur, zero center seam, glide apart smoothly) */
         .splash-curtain {
             position: absolute;
             top: 0;
             bottom: 0;
-            width: 50.5%;
+            width: 50%;
             z-index: 4;
-            backdrop-filter: blur(10px) saturate(135%);
-            -webkit-backdrop-filter: blur(10px) saturate(135%);
+            backdrop-filter: blur(2px) saturate(112%);
+            -webkit-backdrop-filter: blur(2px) saturate(112%);
             pointer-events: none;
             transition: transform 0.68s cubic-bezier(0.76, 0, 0.24, 1);
             will-change: transform;
         }
         .splash-curtain-left {
             left: 0;
-            background: linear-gradient(90deg, rgba(6, 8, 15, 0.90) 0%, rgba(12, 10, 22, 0.72) 100%);
-            border-right: 1px solid rgba(255, 255, 255, 0.04);
+            background: linear-gradient(90deg, rgba(6, 8, 15, 0.34) 0%, rgba(6, 8, 15, 0.10) 100%);
         }
         .splash-curtain-right {
             right: 0;
-            background: linear-gradient(270deg, rgba(6, 8, 15, 0.90) 0%, rgba(18, 9, 18, 0.72) 100%);
-            border-left: 1px solid rgba(255, 255, 255, 0.04);
+            background: linear-gradient(270deg, rgba(6, 8, 15, 0.34) 0%, rgba(6, 8, 15, 0.10) 100%);
         }
         #mflix-splash.dismissed .splash-curtain-left {
             transform: translate3d(-102%, 0, 0);
@@ -237,12 +235,12 @@ if (!empty($splashPosters)) {
             transform: translate3d(102%, 0, 0);
         }
 
-        /* Soft Center Vignette & Crimson Cinema Sheen */
+        /* Soft Edge Vignette Only (keeps center crystal-clear for moving poster art) */
         .splash-vignette {
             position: absolute;
             inset: 0;
             z-index: 5;
-            background: radial-gradient(circle at 50% 50%, rgba(225, 29, 72, 0.14) 0%, rgba(6, 8, 15, 0.45) 48%, rgba(6, 8, 15, 0.86) 100%);
+            background: radial-gradient(circle at 50% 50%, transparent 38%, rgba(6, 8, 15, 0.44) 100%);
             pointer-events: none;
             transition: opacity 0.45s ease;
         }
@@ -3073,20 +3071,6 @@ if (!empty($splashPosters)) {
         <div class="splash-curtain splash-curtain-left"></div>
         <div class="splash-curtain splash-curtain-right"></div>
         <div class="splash-vignette"></div>
-
-        <div class="splash-center">
-            <div class="splash-brand-row">
-                <img src="logo.png" alt="MFlix" class="splash-logo-mark">
-                <h1 class="splash-brand-text">MFLIX</h1>
-            </div>
-            <div class="splash-telemetry">
-                <span class="splash-live-dot"></span>
-                <span><?= (int)$splashSeriesCount ?> Shows • <?= (int)$splashMoviesCount ?> Movies • Local VAAPI</span>
-            </div>
-            <div class="splash-loader-bar">
-                <div class="splash-loader-fill"></div>
-            </div>
-        </div>
     </div>
 
     <!-- ── TOP ICON-ONLY NAVIGATION (Pinterest Style, Zero Labels) ── -->
@@ -3935,7 +3919,7 @@ if (!empty($splashPosters)) {
 
         // ── Lifecyle Initialization ──
         window.addEventListener('DOMContentLoaded', async () => {
-            const minSplashPromise = new Promise(res => setTimeout(res, 1150));
+            const minSplashPromise = new Promise(res => setTimeout(res, 1250));
             const dataPromise = Promise.all([
                 loadCatalog(),
                 loadQueue(),
