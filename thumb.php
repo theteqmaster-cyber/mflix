@@ -26,9 +26,9 @@ function findFolderCoverArt(string $dir, string $type = 'poster'): ?string {
     if ($dir === '' || !is_dir($dir)) {
         return null;
     }
-    // Never treat the root /mnt/ssd_e/mflix directory itself as a series cover folder
+    // Never treat the library root directories themselves as a series cover folder
     $realDir = rtrim((string)@realpath($dir), '/');
-    if ($realDir === '' || $realDir === '/mnt/ssd_e' || $realDir === '/mnt/ssd_e/mflix') {
+    if ($realDir === '' || $realDir === '/mnt/ssd_e' || $realDir === '/mnt/ssd_e/mflix' || $realDir === '/home/mphatic/Videos/MFlix' || $realDir === '/home/mphatic/Downloads') {
         return null;
     }
     $entries = @scandir($realDir);
@@ -182,9 +182,9 @@ if (!empty($targetUrl) && strpos($targetUrl, 'thumb.php') === false) {
         }
         // If offline and not yet cached, fall through cleanly to local keyframe/fallback PNG
     } else {
-        // Confine local DB paths strictly to MFlix webroot or /mnt/ssd_e/mflix
+        // Confine local DB paths strictly to MFlix webroot, Big NVMe library, or Small SSD library
         $realTarget = @realpath($targetUrl);
-        $allowedRoots = array_filter([@realpath(__DIR__), @realpath('/mnt/ssd_e/mflix')]);
+        $allowedRoots = array_filter([@realpath(__DIR__), @realpath('/mnt/ssd_e/mflix'), @realpath('/home/mphatic/Videos/MFlix')]);
         if ($realTarget && is_file($realTarget)) {
             foreach ($allowedRoots as $ar) {
                 if (strpos($realTarget, rtrim($ar, '/') . '/') === 0) {

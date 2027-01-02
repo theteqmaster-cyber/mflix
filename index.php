@@ -3992,7 +3992,7 @@ require_once 'db.php';
                         const cardCls = isDup ? 'duplicate' : (isCleanup ? 'cleanup' : '');
                         const kindBadge = isDup
                             ? '<span class="mb-pill rose">⚠ DUPLICATE ALERT</span>'
-                            : (isCleanup ? '<span class="mb-pill warn">🧹 FILENAME / TITLE CLEANUP</span>' : '<span class="mb-pill sky">📥 NEW MEDIA → MOVE TO SSD</span>');
+                            : (isCleanup ? '<span class="mb-pill warn">🧹 FILENAME / TITLE CLEANUP</span>' : '<span class="mb-pill sky">📥 NEW MEDIA → BIG SSD (NVMe)</span>');
                         const sizeLabel = it.file_size ? formatBytes(it.file_size) : '';
                         const rtLabel = it.runtime ? `${it.runtime}m` : '';
                         return `
@@ -4037,13 +4037,13 @@ require_once 'db.php';
                                             <input id="scYear_${it.id}" type="number" placeholder="Yr" value="${it.proposed_year || ''}" style="width:34%">
                                         </div>
                                     </label>
-                                    <label style="grid-column:span 2">Clean Filename on SSD
+                                    <label style="grid-column:span 2">Clean Filename (Big NVMe SSD / In-Place)
                                         <input id="scFname_${it.id}" value="${escapeHtml(it.proposed_filename || '')}">
                                     </label>
                                 </div>
                                 <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:0.74rem;color:#94a3b8">
                                     <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:#cbd5e1">
-                                        <input type="checkbox" id="scRename_${it.id}" checked> ${isCleanup ? 'Rename physical file on SSD' : 'Move cleanly to /mnt/ssd_e/mflix & free NVMe space'}
+                                        <input type="checkbox" id="scRename_${it.id}" checked> ${isCleanup ? 'Rename physical file in-place (keeps current SSD)' : 'Organize cleanly into ~/Videos/MFlix (468 GB NVMe — leaves small SSD untouched)'}
                                     </label>
                                     <span>${escapeHtml(it.reason || '')}</span>
                                 </div>
