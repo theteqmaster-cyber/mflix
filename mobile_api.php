@@ -161,15 +161,17 @@ switch ($action) {
         $totalItems = (int)$db->query("SELECT COUNT(*) FROM movies WHERE is_available = 1")->fetchColumn();
         $totalSeries = (int)$db->query("SELECT COUNT(DISTINCT series_name) FROM movies WHERE is_available = 1 AND series_name IS NOT NULL AND series_name != ''")->fetchColumn();
         $physLanIp = detectGatewayPhysicalLanIp();
+        $netInfo = function_exists('gwQrDetectNetwork') ? gwQrDetectNetwork(false, false) : ['ssid' => ''];
 
         header('Content-Type: application/json');
         echo json_encode([
             'ok'             => true,
             'service'        => 'MFLIX_GATEWAY_V1',
             'name'           => 'MFlix Cinema & Anime Gateway',
-            'version'        => '1.0.0',
+            'version'        => '1.2.0',
             'gateway_id'     => hash('sha256', gethostname() . getMasterPassword()),
             'lan_ip'         => $physLanIp ?: ($_SERVER['SERVER_ADDR'] ?? '192.168.0.10'),
+            'wifi_ssid'      => (string)($netInfo['ssid'] ?? ''),
             'hostname'       => 'mphatic.local',
             'http_port'      => (int)($_SERVER['SERVER_PORT'] ?? 80),
             'items_count'    => $totalItems,
